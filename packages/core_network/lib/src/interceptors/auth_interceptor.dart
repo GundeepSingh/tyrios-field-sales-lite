@@ -1,18 +1,29 @@
+import 'dart:async';
+
 import 'package:core_common/core_common.dart';
 import 'package:dio/dio.dart';
 
-/// Attaches the access token and refreshes it once on HTTP 401.
-/// Concurrent 401s share one in-flight refresh. Auth endpoints are skipped.
+/// Attaches the access token, refreshes once on HTTP 401, and queues the rest.
+///
+/// Concurrent 401s share one refresh call. Requests that arrive while a refresh
+/// is in flight wait for the new token, then continue. A failed refresh clears
+/// tokens and notifies [SessionExpiryNotifier] so the app can log out.
 class AuthInterceptor extends Interceptor {
-  AuthInterceptor({required Dio dio, required TokenStore tokenStore})
-    : _dio = dio,
-      _tokenStore = tokenStore;
+  AuthInterceptor({
+    required Dio dio,
+    required TokenStore tokenStore,
+    SessionExpiryNotifier? sessionExpiryNotifier,
+  }) : _dio = dio,
+       _tokenStore = tokenStore,
+       _sessionExpiryNotifier = sessionExpiryNotifier;
 
   static const retriedAfterRefreshKey = 'tyrios.retriedAfterRefresh';
 
   final Dio _dio;
   final TokenStore _tokenStore;
-  Future<String?>? _refreshInFlight;
+  final SessionExpiryNotifier? _sessionExpiryNotifier;
+  final List<Completer<String?>> _refreshWaiters = [];
+  Future<void>? _refreshInFlight;
 
   @override
   Future<void> onRequest(
@@ -20,6 +31,17 @@ class AuthInterceptor extends Interceptor {
     RequestInterceptorHandler handler,
   ) async {
     if (_isAuthPath(options.uri.path)) {
+      handler.next(options);
+      return;
+    }
+
+    if (_refreshInFlight != null) {
+      final token = await _waitForFreshToken();
+      if (token == null || token.isEmpty) {
+        handler.reject(_unauthorized(options), true);
+        return;
+      }
+      options.headers['Authorization'] = 'Bearer $token';
       handler.next(options);
       return;
     }
@@ -48,15 +70,8 @@ class AuthInterceptor extends Interceptor {
     }
 
     try {
-      final requestToken = _bearerToken(err.requestOptions);
-      final storedToken = await _tokenStore.readAccessToken();
-      final accessToken =
-          storedToken != null &&
-              storedToken.isNotEmpty &&
-              storedToken != requestToken
-          ? storedToken
-          : await _refreshAccessToken();
-      if (accessToken == null) {
+      final accessToken = await _waitForFreshToken();
+      if (accessToken == null || accessToken.isEmpty) {
         handler.next(err);
         return;
       }
@@ -66,53 +81,78 @@ class AuthInterceptor extends Interceptor {
       request.extra[retriedAfterRefreshKey] = true;
       final response = await _dio.fetch<dynamic>(request);
       handler.resolve(response);
-    } on DioException catch (refreshError) {
-      handler.next(refreshError);
+    } on DioException catch (retryError) {
+      handler.next(retryError);
     }
   }
 
-  String? _bearerToken(RequestOptions options) {
-    final header = options.headers['Authorization']?.toString();
-    if (header == null || !header.startsWith('Bearer ')) {
-      return null;
-    }
-    return header.substring(7);
+  Future<String?> _waitForFreshToken() {
+    final waiter = Completer<String?>();
+    _refreshWaiters.add(waiter);
+    _refreshInFlight ??= _refreshAndReleaseQueue();
+    return waiter.future;
   }
 
-  Future<String?> _refreshAccessToken() {
-    return _refreshInFlight ??= _performRefresh().whenComplete(() {
-      _refreshInFlight = null;
-    });
+  Future<void> _refreshAndReleaseQueue() async {
+    String? accessToken;
+    try {
+      accessToken = await _performRefresh();
+    } on Object {
+      accessToken = null;
+    }
+
+    if (accessToken == null) {
+      await _expireSession();
+    }
+
+    final waiters = List<Completer<String?>>.of(_refreshWaiters);
+    _refreshWaiters.clear();
+    _refreshInFlight = null;
+    for (final waiter in waiters) {
+      if (!waiter.isCompleted) {
+        waiter.complete(accessToken);
+      }
+    }
   }
 
   Future<String?> _performRefresh() async {
     final refreshToken = await _tokenStore.readRefreshToken();
     if (refreshToken == null || refreshToken.isEmpty) {
-      await _tokenStore.clear();
       return null;
     }
 
-    try {
-      final response = await _dio.post<Map<String, dynamic>>(
-        '/auth/refresh',
-        data: {'refreshToken': refreshToken},
-      );
-      final accessToken = response.data?['accessToken'] as String?;
-      final nextRefreshToken = response.data?['refreshToken'] as String?;
-      if (accessToken == null || nextRefreshToken == null) {
-        await _tokenStore.clear();
-        return null;
-      }
-
-      await _tokenStore.saveTokens(
-        accessToken: accessToken,
-        refreshToken: nextRefreshToken,
-      );
-      return accessToken;
-    } on DioException {
-      await _tokenStore.clear();
-      rethrow;
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/auth/refresh',
+      data: {'refreshToken': refreshToken},
+    );
+    final accessToken = response.data?['accessToken'] as String?;
+    final nextRefreshToken = response.data?['refreshToken'] as String?;
+    if (accessToken == null || nextRefreshToken == null) {
+      return null;
     }
+
+    await _tokenStore.saveTokens(
+      accessToken: accessToken,
+      refreshToken: nextRefreshToken,
+    );
+    return accessToken;
+  }
+
+  Future<void> _expireSession() async {
+    await _tokenStore.clear();
+    _sessionExpiryNotifier?.notifyExpired();
+  }
+
+  DioException _unauthorized(RequestOptions options) {
+    return DioException(
+      requestOptions: options,
+      response: Response<dynamic>(
+        requestOptions: options,
+        statusCode: 401,
+        data: const {'message': 'Unauthorized'},
+      ),
+      type: DioExceptionType.badResponse,
+    );
   }
 
   bool _isAuthPath(String path) {

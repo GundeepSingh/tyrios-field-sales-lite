@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:core_common/core_common.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +21,9 @@ void main() {
   tearDown(() async {
     if (sl.isRegistered<HiveStorage>()) {
       await sl<HiveStorage>().dispose();
+    }
+    if (sl.isRegistered<SessionExpiryNotifier>()) {
+      await sl<SessionExpiryNotifier>().dispose();
     }
     await sl.reset();
     if (hiveDir.existsSync()) {

@@ -28,6 +28,7 @@ void registerAuthModule(GetIt sl) {
         loginUseCase: sl(),
         logoutUseCase: sl(),
         restoreSessionUseCase: sl(),
+        sessionExpiryNotifier: sl(),
       ),
     );
 }

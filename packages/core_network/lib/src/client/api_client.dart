@@ -19,6 +19,7 @@ Dio createDio({
   required AppConfig config,
   MockApi? mockApi,
   TokenStore? tokenStore,
+  SessionExpiryNotifier? sessionExpiryNotifier,
   DioConfig dioConfig = const DioConfig(),
 }) {
   final dio = Dio(
@@ -32,7 +33,12 @@ Dio createDio({
   );
 
   dio.interceptors.addAll([
-    if (tokenStore != null) AuthInterceptor(dio: dio, tokenStore: tokenStore),
+    if (tokenStore != null)
+      AuthInterceptor(
+        dio: dio,
+        tokenStore: tokenStore,
+        sessionExpiryNotifier: sessionExpiryNotifier,
+      ),
     RetryInterceptor(
       dio: dio,
       maxRetries: dioConfig.maxRetries,

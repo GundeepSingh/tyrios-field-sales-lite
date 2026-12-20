@@ -18,6 +18,7 @@ void main() {
   late MockLoginUseCase loginUseCase;
   late MockLogoutUseCase logoutUseCase;
   late MockRestoreSessionUseCase restoreSessionUseCase;
+  late SessionExpiryNotifier sessionExpiryNotifier;
 
   const session = AuthSession(
     userId: 'rep-1',
@@ -36,6 +37,11 @@ void main() {
     loginUseCase = MockLoginUseCase();
     logoutUseCase = MockLogoutUseCase();
     restoreSessionUseCase = MockRestoreSessionUseCase();
+    sessionExpiryNotifier = SessionExpiryNotifier();
+  });
+
+  tearDown(() async {
+    await sessionExpiryNotifier.dispose();
   });
 
   AuthBloc buildBloc() {
@@ -43,6 +49,7 @@ void main() {
       loginUseCase: loginUseCase,
       logoutUseCase: logoutUseCase,
       restoreSessionUseCase: restoreSessionUseCase,
+      sessionExpiryNotifier: sessionExpiryNotifier,
     );
   }
 
@@ -135,6 +142,19 @@ void main() {
     },
     seed: () => const AuthState.authenticated(session),
     act: (bloc) => bloc.add(const AuthLogoutRequested()),
+    expect: () => [const AuthState.unauthenticated()],
+  );
+
+  blocTest<AuthBloc, AuthState>(
+    'logs out when refresh fails and the session expires',
+    build: () {
+      when(
+        () => logoutUseCase(any()),
+      ).thenAnswer((_) async => const Success(null));
+      return buildBloc();
+    },
+    seed: () => const AuthState.authenticated(session),
+    act: (bloc) => sessionExpiryNotifier.notifyExpired(),
     expect: () => [const AuthState.unauthenticated()],
   );
 }

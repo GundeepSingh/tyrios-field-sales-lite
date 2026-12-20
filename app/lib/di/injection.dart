@@ -16,10 +16,14 @@ Future<void> configureDependencies({
   String? hivePath,
 }) async {
   if (sl.isRegistered<AppConfig>()) {
+    if (sl.isRegistered<SessionExpiryNotifier>()) {
+      await sl<SessionExpiryNotifier>().dispose();
+    }
     await sl.reset();
   }
 
   sl.registerSingleton<AppConfig>(config);
+  sl.registerLazySingleton<SessionExpiryNotifier>(SessionExpiryNotifier.new);
   await registerStorageModule(sl, hivePath: hivePath);
   registerNetworkModule(sl);
   registerAuthModule(sl);

@@ -24,6 +24,9 @@ void main() {
     if (sl.isRegistered<HiveStorage>()) {
       await sl<HiveStorage>().dispose();
     }
+    if (sl.isRegistered<SessionExpiryNotifier>()) {
+      await sl<SessionExpiryNotifier>().dispose();
+    }
     await sl.reset();
     if (hiveDir.existsSync()) {
       await hiveDir.delete(recursive: true);
@@ -35,6 +38,7 @@ void main() {
     expect(sl<HiveStorage>(), same(sl<HiveStorage>()));
     expect(sl<FlutterSecureStorage>(), same(sl<FlutterSecureStorage>()));
     expect(sl<TokenStore>(), same(sl<TokenStore>()));
+    expect(sl<SessionExpiryNotifier>(), same(sl<SessionExpiryNotifier>()));
     expect(sl<MockApi>(), same(sl<MockApi>()));
     expect(sl<Dio>(), same(sl<Dio>()));
   });

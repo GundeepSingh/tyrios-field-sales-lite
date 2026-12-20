@@ -13,6 +13,7 @@ void registerNetworkModule(GetIt sl) {
         config: sl<AppConfig>(),
         mockApi: sl<MockApi>(),
         tokenStore: sl<TokenStore>(),
+        sessionExpiryNotifier: sl<SessionExpiryNotifier>(),
       ),
     );
 }

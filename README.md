@@ -75,12 +75,15 @@ dart run melos bootstrap
 
 If `melos` is not on your `PATH`, prefix commands with `dart run`.
 
-Run the app from `app/`:
+Run a flavor from `app/`:
 
 ```bash
 cd app
-flutter run
+flutter run --flavor dev
+flutter run --flavor prod
 ```
+
+`dev` is the default flavor. VS Code launch configs for both flavors live in `.vscode/launch.json`.
 
 ## Melos scripts
 

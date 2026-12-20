@@ -1,16 +1,18 @@
 import 'dart:async';
 
+import 'package:core_common/core_common.dart';
 import 'package:core_sync/core_sync.dart';
 import 'package:feature_auth/feature_auth.dart';
 import 'package:feature_leads/feature_leads.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tyrios_lite/authenticated_shell.dart';
 import 'package:tyrios_lite/di/injection.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await configureDependencies();
+  await configureDependencies(config: AppConfig.fromFlavor(appFlavor));
   runApp(const TyriosApp());
 }
 
@@ -63,7 +65,7 @@ class _TyriosAppState extends State<TyriosApp> with WidgetsBindingObserver {
         BlocProvider.value(value: _connectivityCubit),
       ],
       child: MaterialApp(
-        title: 'TYRIOS Field Sales Lite',
+        title: sl<AppConfig>().appName,
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0F4C81)),
           useMaterial3: true,

@@ -10,10 +10,7 @@ final GetIt sl = GetIt.instance;
 
 /// Composition root. Features never register each other.
 Future<void> configureDependencies({
-  AppConfig config = const AppConfig(
-    flavor: AppFlavor.dev,
-    baseUrl: 'https://mock.tyrios.local',
-  ),
+  AppConfig config = AppConfig.dev,
   String? hivePath,
   ConnectivityMonitor? connectivityMonitor,
 }) async {

@@ -1,0 +1,60 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../bloc/auth_bloc.dart';
+import 'login_page.dart';
+import 'session_home_page.dart';
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<AuthBloc, AuthState>(
+      builder: (context, state) {
+        return switch (state.status) {
+          AuthStatus.unknown || AuthStatus.restoring => const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          ),
+          AuthStatus.authenticated => const SessionHomePage(),
+          AuthStatus.restoreFailure => _RestoreFailureView(
+            message: state.message ?? 'Unable to restore session',
+          ),
+          AuthStatus.loading ||
+          AuthStatus.unauthenticated ||
+          AuthStatus.failure => const LoginPage(),
+        };
+      },
+    );
+  }
+}
+
+class _RestoreFailureView extends StatelessWidget {
+  const _RestoreFailureView({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(message, textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () {
+                  context.read<AuthBloc>().add(const AuthStarted());
+                },
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

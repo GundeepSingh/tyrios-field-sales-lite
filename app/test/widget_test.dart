@@ -1,10 +1,37 @@
+import 'dart:io';
+
+import 'package:core_storage/core_storage.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tyrios_lite/di/injection.dart';
 import 'package:tyrios_lite/main.dart';
 
 void main() {
-  testWidgets('renders the app shell', (tester) async {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory hiveDir;
+
+  setUp(() async {
+    FlutterSecureStorage.setMockInitialValues({});
+    hiveDir = await Directory.systemTemp.createTemp('tyrios_hive_');
+    await configureDependencies(hivePath: hiveDir.path);
+  });
+
+  tearDown(() async {
+    if (sl.isRegistered<HiveStorage>()) {
+      await sl<HiveStorage>().dispose();
+    }
+    await sl.reset();
+    if (hiveDir.existsSync()) {
+      await hiveDir.delete(recursive: true);
+    }
+  });
+
+  testWidgets('restores an empty session and shows login', (tester) async {
     await tester.pumpWidget(const TyriosApp());
+    await tester.pumpAndSettle();
 
     expect(find.text('TYRIOS Field Sales Lite'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
   });
 }

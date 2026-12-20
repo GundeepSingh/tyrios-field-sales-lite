@@ -29,11 +29,15 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final RestoreSessionUseCase _restoreSessionUseCase;
 
   Future<void> _onStarted(AuthStarted event, Emitter<AuthState> emit) async {
-    final session = await _restoreSessionUseCase(const NoParams());
-    emit(
-      session == null
-          ? const AuthState.unauthenticated()
-          : AuthState.authenticated(session),
+    emit(const AuthState.restoring());
+    final result = await _restoreSessionUseCase(const NoParams());
+    result.fold(
+      onFailure: (failure) => emit(AuthState.restoreFailure(failure.message)),
+      onSuccess: (session) => emit(
+        session == null
+            ? const AuthState.unauthenticated()
+            : AuthState.authenticated(session),
+      ),
     );
   }
 
@@ -42,21 +46,30 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     Emitter<AuthState> emit,
   ) async {
     emit(const AuthState.loading());
-    try {
-      final session = await _loginUseCase(
-        LoginParams(email: event.email, password: event.password),
-      );
-      emit(AuthState.authenticated(session));
-    } on Exception {
-      emit(const AuthState.failure('Unable to sign in'));
-    }
+    final result = await _loginUseCase(
+      LoginParams(email: event.email, password: event.password),
+    );
+    result.fold(
+      onFailure: (failure) => emit(AuthState.failure(failure.message)),
+      onSuccess: (session) => emit(AuthState.authenticated(session)),
+    );
   }
 
   Future<void> _onLogoutRequested(
     AuthLogoutRequested event,
     Emitter<AuthState> emit,
   ) async {
-    await _logoutUseCase(const NoParams());
-    emit(const AuthState.unauthenticated());
+    final session = state.session;
+    final result = await _logoutUseCase(const NoParams());
+    result.fold(
+      onFailure: (failure) {
+        if (session != null) {
+          emit(AuthState.authenticated(session, message: failure.message));
+          return;
+        }
+        emit(AuthState.failure(failure.message));
+      },
+      onSuccess: (_) => emit(const AuthState.unauthenticated()),
+    );
   }
 }

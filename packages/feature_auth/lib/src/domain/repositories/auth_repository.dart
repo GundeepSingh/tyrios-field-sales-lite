@@ -1,9 +1,14 @@
+import 'package:core_common/core_common.dart';
+
 import '../entities/auth_session.dart';
 
 abstract class AuthRepository {
-  Future<AuthSession> login({required String email, required String password});
+  Future<Result<AuthSession>> login({
+    required String email,
+    required String password,
+  });
 
-  Future<AuthSession?> restoreSession();
+  Future<Result<AuthSession?>> restoreSession();
 
-  Future<void> logout();
+  Future<Result<void>> logout();
 }

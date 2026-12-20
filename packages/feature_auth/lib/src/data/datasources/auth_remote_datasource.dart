@@ -15,4 +15,12 @@ class AuthRemoteDataSource {
     );
     return response.data ?? <String, dynamic>{};
   }
+
+  Future<Map<String, dynamic>> refresh({required String refreshToken}) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/auth/refresh',
+      data: {'refreshToken': refreshToken},
+    );
+    return response.data ?? <String, dynamic>{};
+  }
 }

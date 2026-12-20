@@ -10,13 +10,21 @@ class LoginParams {
   final String password;
 }
 
-class LoginUseCase implements UseCase<AuthSession, LoginParams> {
+class LoginUseCase {
   const LoginUseCase(this._repository);
 
   final AuthRepository _repository;
 
-  @override
-  Future<AuthSession> call(LoginParams params) {
-    return _repository.login(email: params.email, password: params.password);
+  Future<Result<AuthSession>> call(LoginParams params) {
+    final email = params.email.trim();
+    final password = params.password;
+    if (email.isEmpty || password.isEmpty) {
+      return Future.value(
+        const FailureResult(
+          ValidationFailure('Email and password are required'),
+        ),
+      );
+    }
+    return _repository.login(email: email, password: password);
   }
 }

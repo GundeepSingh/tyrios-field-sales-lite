@@ -1,3 +1,5 @@
+import 'package:core_common/core_common.dart';
+
 import '../../domain/entities/auth_session.dart';
 
 class AuthSessionModel {
@@ -8,6 +10,20 @@ class AuthSessionModel {
     required this.accessToken,
     required this.refreshToken,
   });
+
+  factory AuthSessionModel.fromTokens({
+    required String accessToken,
+    required String refreshToken,
+  }) {
+    final payload = JwtPayload.parse(accessToken);
+    return AuthSessionModel(
+      userId: payload.subject ?? '',
+      email: payload.email ?? '',
+      role: payload.role ?? 'rep',
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+    );
+  }
 
   final String userId;
   final String email;

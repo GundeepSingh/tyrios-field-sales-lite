@@ -15,6 +15,7 @@ dependencies:
   core_common:
   core_network:
   core_storage:
+  dio: ^5.11.1
   equatable: ^3.0.0
   flutter_bloc: ^9.1.2
   get_it: ^9.3.0

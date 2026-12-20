@@ -1,0 +1,62 @@
+import 'package:core_common/core_common.dart';
+import 'package:equatable/equatable.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../domain/entities/auth_session.dart';
+import '../../domain/usecases/login_usecase.dart';
+import '../../domain/usecases/logout_usecase.dart';
+import '../../domain/usecases/restore_session_usecase.dart';
+
+part 'auth_event.dart';
+part 'auth_state.dart';
+
+class AuthBloc extends Bloc<AuthEvent, AuthState> {
+  AuthBloc({
+    required LoginUseCase loginUseCase,
+    required LogoutUseCase logoutUseCase,
+    required RestoreSessionUseCase restoreSessionUseCase,
+  }) : _loginUseCase = loginUseCase,
+       _logoutUseCase = logoutUseCase,
+       _restoreSessionUseCase = restoreSessionUseCase,
+       super(const AuthState.unknown()) {
+    on<AuthStarted>(_onStarted);
+    on<AuthLoginSubmitted>(_onLoginSubmitted);
+    on<AuthLogoutRequested>(_onLogoutRequested);
+  }
+
+  final LoginUseCase _loginUseCase;
+  final LogoutUseCase _logoutUseCase;
+  final RestoreSessionUseCase _restoreSessionUseCase;
+
+  Future<void> _onStarted(AuthStarted event, Emitter<AuthState> emit) async {
+    final session = await _restoreSessionUseCase(const NoParams());
+    emit(
+      session == null
+          ? const AuthState.unauthenticated()
+          : AuthState.authenticated(session),
+    );
+  }
+
+  Future<void> _onLoginSubmitted(
+    AuthLoginSubmitted event,
+    Emitter<AuthState> emit,
+  ) async {
+    emit(const AuthState.loading());
+    try {
+      final session = await _loginUseCase(
+        LoginParams(email: event.email, password: event.password),
+      );
+      emit(AuthState.authenticated(session));
+    } on Exception {
+      emit(const AuthState.failure('Unable to sign in'));
+    }
+  }
+
+  Future<void> _onLogoutRequested(
+    AuthLogoutRequested event,
+    Emitter<AuthState> emit,
+  ) async {
+    await _logoutUseCase(const NoParams());
+    emit(const AuthState.unauthenticated());
+  }
+}

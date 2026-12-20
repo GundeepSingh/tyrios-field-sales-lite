@@ -3,10 +3,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../bloc/auth_bloc.dart';
 import 'login_page.dart';
-import 'session_home_page.dart';
 
 class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
+  const AuthGate({required this.authenticatedHome, super.key});
+
+  final Widget authenticatedHome;
 
   @override
   Widget build(BuildContext context) {
@@ -16,7 +17,7 @@ class AuthGate extends StatelessWidget {
           AuthStatus.unknown || AuthStatus.restoring => const Scaffold(
             body: Center(child: CircularProgressIndicator()),
           ),
-          AuthStatus.authenticated => const SessionHomePage(),
+          AuthStatus.authenticated => authenticatedHome,
           AuthStatus.restoreFailure => _RestoreFailureView(
             message: state.message ?? 'Unable to restore session',
           ),

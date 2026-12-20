@@ -12,6 +12,7 @@ import '../domain/sync/lead_sync_ports.dart';
 import '../domain/usecases/create_lead_usecase.dart';
 import '../domain/usecases/delete_lead_usecase.dart';
 import '../domain/usecases/get_leads_usecase.dart';
+import '../domain/usecases/refresh_leads_usecase.dart';
 import '../domain/usecases/update_lead_usecase.dart';
 import '../domain/usecases/watch_leads_usecase.dart';
 import '../presentation/bloc/lead_list_bloc.dart';
@@ -34,8 +35,12 @@ void registerLeadsModule(GetIt sl) {
     ..registerLazySingleton<SyncScheduler>(
       () => SyncSchedulerImpl(sl<SyncService>()),
     )
+    ..registerLazySingleton<NetworkStatusMonitor>(
+      () => NetworkStatusMonitorImpl(sl<ConnectivityMonitor>()),
+    )
     ..registerFactory<GetLeadsUseCase>(() => GetLeadsUseCase(sl()))
     ..registerFactory<WatchLeadsUseCase>(() => WatchLeadsUseCase(sl()))
+    ..registerFactory<RefreshLeadsUseCase>(() => RefreshLeadsUseCase(sl()))
     ..registerFactory<CreateLeadUseCase>(
       () => CreateLeadUseCase(
         repository: sl(),
@@ -58,7 +63,11 @@ void registerLeadsModule(GetIt sl) {
       ),
     )
     ..registerFactory<LeadListBloc>(
-      () => LeadListBloc(watchLeadsUseCase: sl()),
+      () => LeadListBloc(
+        watchLeadsUseCase: sl(),
+        refreshLeadsUseCase: sl(),
+        networkStatusMonitor: sl(),
+      ),
     );
 
   sl<SyncRegistry>().register(sl<LeadSyncAdapter>());

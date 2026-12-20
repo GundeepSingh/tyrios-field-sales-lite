@@ -9,7 +9,17 @@ abstract class LeadOutbox {
   });
 }
 
-/// Domain port that requests a background sync without waiting for it.
+/// Domain port that requests synchronization.
 abstract class SyncScheduler {
   void schedule();
+
+  /// Runs a sync cycle and reports whether the cache can be trusted as current.
+  Future<bool> refresh();
+}
+
+/// Domain port for online/offline status. UI never talks to plugins directly.
+abstract class NetworkStatusMonitor {
+  Future<bool> get isOnline;
+
+  Stream<bool> get onStatusChanged;
 }

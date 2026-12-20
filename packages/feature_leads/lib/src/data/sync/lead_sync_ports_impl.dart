@@ -37,4 +37,22 @@ class SyncSchedulerImpl implements SyncScheduler {
   void schedule() {
     unawaited(_syncService.sync());
   }
+
+  @override
+  Future<bool> refresh() async {
+    final outcome = await _syncService.sync();
+    return outcome != SyncOutcome.failure;
+  }
+}
+
+class NetworkStatusMonitorImpl implements NetworkStatusMonitor {
+  const NetworkStatusMonitorImpl(this._connectivityMonitor);
+
+  final ConnectivityMonitor _connectivityMonitor;
+
+  @override
+  Future<bool> get isOnline => _connectivityMonitor.isOnline;
+
+  @override
+  Stream<bool> get onStatusChanged => _connectivityMonitor.onStatusChanged;
 }

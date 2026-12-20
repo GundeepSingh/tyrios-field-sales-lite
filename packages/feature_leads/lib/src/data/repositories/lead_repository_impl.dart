@@ -1,4 +1,5 @@
 import '../../domain/entities/lead.dart';
+import '../../domain/lead_paging.dart';
 import '../../domain/repositories/lead_repository.dart';
 import '../datasources/lead_local_datasource.dart';
 import '../models/lead_model.dart';
@@ -54,7 +55,7 @@ class LeadRepositoryImpl implements LeadRepository {
   }
 
   List<LeadModel> _page(List<LeadModel> leads, int page) {
-    const pageSize = 20;
+    const pageSize = LeadPaging.pageSize;
     final start = (page - 1) * pageSize;
     if (start >= leads.length) {
       return const [];

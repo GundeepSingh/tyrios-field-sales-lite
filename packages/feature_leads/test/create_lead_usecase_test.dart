@@ -75,4 +75,7 @@ class RecordingScheduler implements SyncScheduler {
 
   @override
   void schedule() => scheduled += 1;
+
+  @override
+  Future<bool> refresh() async => true;
 }

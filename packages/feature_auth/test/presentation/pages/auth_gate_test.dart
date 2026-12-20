@@ -2,6 +2,7 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:feature_auth/src/domain/entities/auth_session.dart';
 import 'package:feature_auth/src/presentation/bloc/auth_bloc.dart';
 import 'package:feature_auth/src/presentation/pages/auth_gate.dart';
+import 'package:feature_auth/src/presentation/pages/session_home_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,7 +30,7 @@ void main() {
       MaterialApp(
         home: BlocProvider<AuthBloc>.value(
           value: authBloc,
-          child: const AuthGate(),
+          child: const AuthGate(authenticatedHome: SessionHomePage()),
         ),
       ),
     );

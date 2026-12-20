@@ -6,6 +6,7 @@ import '../connectivity/connectivity_monitor.dart';
 import '../models/sync_operation.dart';
 import 'conflict_resolver.dart';
 import 'queue_flattener.dart';
+import 'sync_outcome.dart';
 import 'sync_registry.dart';
 
 /// Uploads the outbox, then pulls server state. Never blocks local reads/writes.
@@ -36,10 +37,10 @@ class SyncService {
   final DateTime Function() _clock;
   final Duration retryDelay;
 
-  Future<void>? _inFlight;
+  Future<SyncOutcome>? _inFlight;
   Timer? _retryTimer;
 
-  Future<void> sync() {
+  Future<SyncOutcome> sync() {
     return _inFlight ??= _run().whenComplete(() {
       _inFlight = null;
     });
@@ -56,9 +57,9 @@ class SyncService {
     _retryTimer?.cancel();
   }
 
-  Future<void> _run() async {
+  Future<SyncOutcome> _run() async {
     if (!await _connectivityMonitor.isOnline) {
-      return;
+      return SyncOutcome.offline;
     }
 
     var failed = false;
@@ -76,7 +77,9 @@ class SyncService {
 
     if (failed) {
       scheduleRetry();
+      return SyncOutcome.failure;
     }
+    return SyncOutcome.success;
   }
 
   Future<bool> _uploadPending() async {

@@ -1,0 +1,26 @@
+name: core_sync
+description: Generic local-first sync engine, outbox, and conflict resolution.
+publish_to: none
+version: 0.1.0
+
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+  flutter: ">=3.41.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  connectivity_plus: ^7.3.2
+  core_common:
+  core_storage:
+  flutter_bloc: ^9.1.2
+  get_it: ^9.3.0
+  uuid: ^4.7.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  mocktail: ^1.0.5

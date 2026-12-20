@@ -1,0 +1,31 @@
+name: feature_auth
+description: Login, session restore, token lifecycle, and logout.
+publish_to: none
+version: 0.1.0
+
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+  flutter: ">=3.41.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  core_common:
+  core_network:
+  core_storage:
+  dio: ^5.11.1
+  equatable: ^3.0.0
+  flutter_bloc: ^9.1.2
+  get_it: ^9.3.0
+  injectable: ^3.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  bloc_test: ^10.0.1
+  build_runner: ^2.11.0
+  injectable_generator: ^3.0.2
+  mocktail: ^1.0.5

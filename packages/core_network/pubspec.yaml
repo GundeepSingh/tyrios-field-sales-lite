@@ -1,0 +1,19 @@
+name: core_network
+description: Dio client, interceptors, and API error mapping.
+publish_to: none
+version: 0.1.0
+
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  core_common:
+  dio: ^5.11.1
+  get_it: ^9.3.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  mocktail: ^1.0.5
+  test: ^1.25.6

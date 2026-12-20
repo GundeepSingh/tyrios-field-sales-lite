@@ -66,6 +66,9 @@ class MockApi {
     if (verb == 'PATCH' && leadId != null) {
       return _updateLead(authorization, leadId, payload);
     }
+    if (verb == 'DELETE' && leadId != null) {
+      return _deleteLead(authorization, leadId);
+    }
 
     return const MockResponse(statusCode: 404, body: {'message': 'Not found'});
   }
@@ -227,6 +230,27 @@ class MockApi {
     );
     _store.leadsById[id] = updated;
     return MockResponse(statusCode: 200, body: updated.toJson());
+  }
+
+  MockResponse _deleteLead(String? authorization, String id) {
+    final user = _authenticate(authorization);
+    if (user == null) {
+      return _unauthorized;
+    }
+
+    final existing = _store.leadsById[id];
+    if (existing == null) {
+      return const MockResponse(statusCode: 204, body: {});
+    }
+    if (!user.isManager && existing.assignedTo != user.id) {
+      return const MockResponse(
+        statusCode: 403,
+        body: {'message': 'Forbidden'},
+      );
+    }
+
+    _store.leadsById.remove(id);
+    return const MockResponse(statusCode: 204, body: {});
   }
 
   Map<String, dynamic> _issueTokens(MockUser user) {

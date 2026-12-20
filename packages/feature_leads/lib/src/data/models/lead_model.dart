@@ -25,6 +25,19 @@ class LeadModel {
     );
   }
 
+  factory LeadModel.fromEntity(Lead lead) {
+    return LeadModel(
+      id: lead.id,
+      name: lead.name,
+      company: lead.company,
+      phone: lead.phone,
+      status: statusToString(lead.status),
+      assignedTo: lead.assignedTo,
+      version: lead.version,
+      updatedAt: lead.updatedAt,
+    );
+  }
+
   final String id;
   final String name;
   final String company;
@@ -40,7 +53,7 @@ class LeadModel {
       name: name,
       company: company,
       phone: phone,
-      status: _statusFromString(status),
+      status: statusFromString(status),
       assignedTo: assignedTo,
       version: version,
       updatedAt: updatedAt,
@@ -55,16 +68,26 @@ class LeadModel {
     'status': status,
     'assignedTo': assignedTo,
     'version': version,
-    'updatedAt': updatedAt.toIso8601String(),
+    'updatedAt': updatedAt.toUtc().toIso8601String(),
   };
 
-  static LeadStatus _statusFromString(String value) {
+  static LeadStatus statusFromString(String value) {
     return switch (value) {
       'contacted' => LeadStatus.contacted,
       'qualified' => LeadStatus.qualified,
       'won' => LeadStatus.won,
       'lost' => LeadStatus.lost,
       _ => LeadStatus.newLead,
+    };
+  }
+
+  static String statusToString(LeadStatus status) {
+    return switch (status) {
+      LeadStatus.newLead => 'new',
+      LeadStatus.contacted => 'contacted',
+      LeadStatus.qualified => 'qualified',
+      LeadStatus.won => 'won',
+      LeadStatus.lost => 'lost',
     };
   }
 }

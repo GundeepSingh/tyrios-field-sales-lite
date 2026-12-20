@@ -1,6 +1,7 @@
 import 'package:core_common/core_common.dart';
 import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
+import 'package:core_sync/core_sync.dart';
 import 'package:feature_auth/feature_auth.dart';
 import 'package:feature_leads/feature_leads.dart';
 import 'package:get_it/get_it.dart';
@@ -14,8 +15,12 @@ Future<void> configureDependencies({
     baseUrl: 'https://mock.tyrios.local',
   ),
   String? hivePath,
+  ConnectivityMonitor? connectivityMonitor,
 }) async {
   if (sl.isRegistered<AppConfig>()) {
+    if (sl.isRegistered<SyncCoordinator>()) {
+      await sl<SyncCoordinator>().dispose();
+    }
     if (sl.isRegistered<SessionExpiryNotifier>()) {
       await sl<SessionExpiryNotifier>().dispose();
     }
@@ -26,6 +31,11 @@ Future<void> configureDependencies({
   sl.registerLazySingleton<SessionExpiryNotifier>(SessionExpiryNotifier.new);
   await registerStorageModule(sl, hivePath: hivePath);
   registerNetworkModule(sl);
+  registerSyncModule(sl);
+  if (connectivityMonitor != null) {
+    sl.unregister<ConnectivityMonitor>();
+    sl.registerSingleton<ConnectivityMonitor>(connectivityMonitor);
+  }
   registerAuthModule(sl);
   registerLeadsModule(sl);
 }

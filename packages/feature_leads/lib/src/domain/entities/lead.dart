@@ -23,6 +23,27 @@ class Lead extends Equatable {
   final int version;
   final DateTime updatedAt;
 
+  Lead copyWith({
+    String? name,
+    String? company,
+    String? phone,
+    LeadStatus? status,
+    String? assignedTo,
+    int? version,
+    DateTime? updatedAt,
+  }) {
+    return Lead(
+      id: id,
+      name: name ?? this.name,
+      company: company ?? this.company,
+      phone: phone ?? this.phone,
+      status: status ?? this.status,
+      assignedTo: assignedTo ?? this.assignedTo,
+      version: version ?? this.version,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
   @override
   List<Object?> get props => [
     id,

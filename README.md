@@ -11,6 +11,7 @@ app/                      composition root
 packages/core_common      shared contracts and primitives
 packages/core_network     Dio client and interceptors
 packages/core_storage     Hive, sync queue storage, secure tokens
+packages/core_sync        generic local-first sync engine
 packages/feature_auth     login and session
 packages/feature_leads    leads, offline queue, role enforcement
 ```
@@ -57,9 +58,11 @@ tyrios_lite
 ├── feature_leads
 │   ├── core_network ──► core_common
 │   ├── core_storage ──► core_common
+│   ├── core_sync ──► core_storage
 │   └── core_common
 ├── core_network ──► core_common
 ├── core_storage ──► core_common
+├── core_sync ──► core_storage
 └── core_common
 ```
 

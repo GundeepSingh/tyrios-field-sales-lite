@@ -154,6 +154,24 @@ void main() {
     expect(repeated.body['name'], 'Offline Lead');
   });
 
+  test('deletes a lead and treats a repeated delete as success', () {
+    final auth = bearer('rep1@tyrios.test');
+    final deleted = api.handle(
+      method: 'DELETE',
+      path: '/leads/lead-1',
+      authorization: auth,
+    );
+    final repeated = api.handle(
+      method: 'DELETE',
+      path: '/leads/lead-1',
+      authorization: auth,
+    );
+
+    expect(deleted.statusCode, 204);
+    expect(repeated.statusCode, 204);
+    expect(api.store.leadsById.containsKey('lead-1'), isFalse);
+  });
+
   test('returns 409 when the lead version is stale', () {
     final auth = bearer('rep1@tyrios.test');
     final conflict = api.handle(

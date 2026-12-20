@@ -1,10 +1,19 @@
+import 'package:core_storage/core_storage.dart';
+import 'package:core_sync/core_sync.dart';
 import 'package:get_it/get_it.dart';
 
 import '../data/datasources/lead_local_datasource.dart';
 import '../data/datasources/lead_remote_datasource.dart';
 import '../data/repositories/lead_repository_impl.dart';
+import '../data/sync/lead_sync_adapter.dart';
+import '../data/sync/lead_sync_ports_impl.dart';
 import '../domain/repositories/lead_repository.dart';
+import '../domain/sync/lead_sync_ports.dart';
+import '../domain/usecases/create_lead_usecase.dart';
+import '../domain/usecases/delete_lead_usecase.dart';
 import '../domain/usecases/get_leads_usecase.dart';
+import '../domain/usecases/update_lead_usecase.dart';
+import '../domain/usecases/watch_leads_usecase.dart';
 import '../presentation/bloc/lead_list_bloc.dart';
 
 void registerLeadsModule(GetIt sl) {
@@ -13,11 +22,44 @@ void registerLeadsModule(GetIt sl) {
       () => LeadRemoteDataSource(sl()),
     )
     ..registerLazySingleton<LeadLocalDataSource>(
-      () => LeadLocalDataSource(sl()),
+      () => LeadLocalDataSource(sl<LeadCacheRepository>()),
     )
     ..registerLazySingleton<LeadRepository>(
-      () => LeadRepositoryImpl(remoteDataSource: sl(), localDataSource: sl()),
+      () => LeadRepositoryImpl(localDataSource: sl()),
+    )
+    ..registerLazySingleton<LeadSyncAdapter>(
+      () => LeadSyncAdapter(localDataSource: sl(), remoteDataSource: sl()),
+    )
+    ..registerLazySingleton<LeadOutbox>(() => LeadOutboxImpl(sl<SyncOutbox>()))
+    ..registerLazySingleton<SyncScheduler>(
+      () => SyncSchedulerImpl(sl<SyncService>()),
     )
     ..registerFactory<GetLeadsUseCase>(() => GetLeadsUseCase(sl()))
-    ..registerFactory<LeadListBloc>(() => LeadListBloc(getLeadsUseCase: sl()));
+    ..registerFactory<WatchLeadsUseCase>(() => WatchLeadsUseCase(sl()))
+    ..registerFactory<CreateLeadUseCase>(
+      () => CreateLeadUseCase(
+        repository: sl(),
+        outbox: sl(),
+        syncScheduler: sl(),
+      ),
+    )
+    ..registerFactory<UpdateLeadUseCase>(
+      () => UpdateLeadUseCase(
+        repository: sl(),
+        outbox: sl(),
+        syncScheduler: sl(),
+      ),
+    )
+    ..registerFactory<DeleteLeadUseCase>(
+      () => DeleteLeadUseCase(
+        repository: sl(),
+        outbox: sl(),
+        syncScheduler: sl(),
+      ),
+    )
+    ..registerFactory<LeadListBloc>(
+      () => LeadListBloc(watchLeadsUseCase: sl()),
+    );
+
+  sl<SyncRegistry>().register(sl<LeadSyncAdapter>());
 }

@@ -1,35 +1,53 @@
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/lead.dart';
-import '../../domain/usecases/get_leads_usecase.dart';
+import '../../domain/usecases/watch_leads_usecase.dart';
 
 part 'lead_list_event.dart';
 part 'lead_list_state.dart';
 
 class LeadListBloc extends Bloc<LeadListEvent, LeadListState> {
-  LeadListBloc({required GetLeadsUseCase getLeadsUseCase})
-    : _getLeadsUseCase = getLeadsUseCase,
+  LeadListBloc({required WatchLeadsUseCase watchLeadsUseCase})
+    : _watchLeadsUseCase = watchLeadsUseCase,
       super(const LeadListState.initial()) {
     on<LeadListStarted>(_onStarted);
+    on<LeadListUpdated>(_onUpdated);
+    on<LeadListFailed>(_onFailed);
   }
 
-  final GetLeadsUseCase _getLeadsUseCase;
+  final WatchLeadsUseCase _watchLeadsUseCase;
+  StreamSubscription<List<Lead>>? _subscription;
 
   Future<void> _onStarted(
     LeadListStarted event,
     Emitter<LeadListState> emit,
   ) async {
     emit(const LeadListState.loading());
-    try {
-      final page = await _getLeadsUseCase(const GetLeadsParams(page: 1));
-      emit(
-        page.items.isEmpty
-            ? const LeadListState.empty()
-            : LeadListState.success(page.items),
-      );
-    } on Exception {
-      emit(const LeadListState.failure('Unable to load leads'));
-    }
+    await _subscription?.cancel();
+    _subscription = _watchLeadsUseCase().listen(
+      (leads) => add(LeadListUpdated(leads)),
+      onError: (_) => add(const LeadListFailed('Unable to load leads')),
+    );
+  }
+
+  void _onUpdated(LeadListUpdated event, Emitter<LeadListState> emit) {
+    emit(
+      event.leads.isEmpty
+          ? const LeadListState.empty()
+          : LeadListState.success(event.leads),
+    );
+  }
+
+  void _onFailed(LeadListFailed event, Emitter<LeadListState> emit) {
+    emit(LeadListState.failure(event.message));
+  }
+
+  @override
+  Future<void> close() async {
+    await _subscription?.cancel();
+    return super.close();
   }
 }

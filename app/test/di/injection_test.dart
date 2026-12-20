@@ -3,12 +3,15 @@ import 'dart:io';
 import 'package:core_common/core_common.dart';
 import 'package:core_network/core_network.dart';
 import 'package:core_storage/core_storage.dart';
+import 'package:core_sync/core_sync.dart';
 import 'package:dio/dio.dart';
 import 'package:feature_auth/feature_auth.dart';
 import 'package:feature_leads/feature_leads.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tyrios_lite/di/injection.dart';
+
+import '../helpers/fake_connectivity_monitor.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -17,10 +20,16 @@ void main() {
 
   setUp(() async {
     hiveDir = await Directory.systemTemp.createTemp('tyrios_hive_');
-    await configureDependencies(hivePath: hiveDir.path);
+    await configureDependencies(
+      hivePath: hiveDir.path,
+      connectivityMonitor: FakeConnectivityMonitor(),
+    );
   });
 
   tearDown(() async {
+    if (sl.isRegistered<SyncCoordinator>()) {
+      await sl<SyncCoordinator>().dispose();
+    }
     if (sl.isRegistered<HiveStorage>()) {
       await sl<HiveStorage>().dispose();
     }
@@ -46,6 +55,10 @@ void main() {
   test('registers repositories as lazy singletons', () {
     expect(sl<AuthRepository>(), same(sl<AuthRepository>()));
     expect(sl<LeadRepository>(), same(sl<LeadRepository>()));
+    expect(sl<LeadCacheRepository>(), same(sl<LeadCacheRepository>()));
+    expect(sl<SyncQueueRepository>(), same(sl<SyncQueueRepository>()));
+    expect(sl<SyncRecordRepository>(), same(sl<SyncRecordRepository>()));
+    expect(sl<SyncService>(), same(sl<SyncService>()));
   });
 
   test('registers blocs as factories', () {

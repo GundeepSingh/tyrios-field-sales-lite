@@ -2,6 +2,8 @@ import 'package:feature_leads/feature_leads.dart';
 import 'package:feature_leads/src/domain/sync/lead_sync_ports.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'helpers/fake_lead_actor_reader.dart';
+
 void main() {
   test('writes locally and enqueues without waiting for sync', () async {
     final repository = MemoryLeadRepository();
@@ -11,6 +13,9 @@ void main() {
       repository: repository,
       outbox: outbox,
       syncScheduler: scheduler,
+      actorReader: FakeLeadActorReader(
+        actor: const LeadActor(userId: 'rep-1', isManager: false),
+      ),
       clock: () => DateTime.utc(2026, 4),
     );
 

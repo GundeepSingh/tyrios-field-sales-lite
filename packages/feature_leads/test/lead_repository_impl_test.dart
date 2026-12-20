@@ -1,28 +1,47 @@
 import 'package:core_storage/core_storage.dart';
 import 'package:feature_leads/feature_leads.dart';
 import 'package:feature_leads/src/data/datasources/lead_local_datasource.dart';
+import 'package:feature_leads/src/data/lead_actor_reader_impl.dart';
 import 'package:feature_leads/src/data/repositories/lead_repository_impl.dart';
+import 'package:feature_leads/src/domain/lead_mutation_exception.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-void main() {
-  test('reads and writes stay on the local cache', () async {
-    final cache = MemoryLeadCache();
-    final repository = LeadRepositoryImpl(
-      localDataSource: LeadLocalDataSource(cache),
-    );
+import 'helpers/memory_token_store.dart';
 
-    await repository.saveLocal(
-      Lead(
-        id: 'lead-1',
-        name: 'Ada',
-        company: 'Tyrios',
-        phone: '9999999999',
-        status: LeadStatus.newLead,
-        assignedTo: 'rep-1',
-        version: 1,
-        updatedAt: DateTime.utc(2026, 4),
-      ),
+void main() {
+  late MemoryLeadCache cache;
+  late MemoryTokenStore tokenStore;
+  late LeadRepositoryImpl repository;
+
+  Lead lead({LeadStatus status = LeadStatus.newLead, String name = 'Ada'}) {
+    return Lead(
+      id: 'lead-1',
+      name: name,
+      company: 'Tyrios',
+      phone: '9999999999',
+      status: status,
+      assignedTo: 'rep-1',
+      version: 1,
+      updatedAt: DateTime.utc(2026, 4),
     );
+  }
+
+  void signIn({required String role}) {
+    tokenStore.accessToken = encodeJwt(userId: 'user-1', role: role);
+  }
+
+  setUp(() {
+    cache = MemoryLeadCache();
+    tokenStore = MemoryTokenStore();
+    repository = LeadRepositoryImpl(
+      localDataSource: LeadLocalDataSource(cache),
+      actorReader: TokenLeadActorReader(tokenStore),
+    );
+  });
+
+  test('reads and writes stay on the local cache', () async {
+    signIn(role: 'rep');
+    await repository.saveLocal(lead());
 
     final page = await repository.getLeads(page: 1);
     expect(page.items.single.name, 'Ada');
@@ -32,11 +51,7 @@ void main() {
   });
 
   test('paginates and searches the local cache', () async {
-    final cache = MemoryLeadCache();
-    final repository = LeadRepositoryImpl(
-      localDataSource: LeadLocalDataSource(cache),
-    );
-
+    signIn(role: 'rep');
     for (var i = 1; i <= 25; i++) {
       await repository.saveLocal(
         Lead(
@@ -60,6 +75,34 @@ void main() {
     expect(firstPage.total, 25);
     expect(secondPage.items, hasLength(5));
     expect(search.items.single.name, 'Lead 25');
+  });
+
+  test('rejects a rep writing Won even when the UI is bypassed', () async {
+    signIn(role: 'rep');
+
+    expect(
+      () => repository.saveLocal(lead(status: LeadStatus.won)),
+      throwsA(isA<LeadMutationException>()),
+    );
+    expect(await repository.getById('lead-1'), isNull);
+  });
+
+  test('lets a manager write Won', () async {
+    signIn(role: 'manager');
+
+    await repository.saveLocal(lead(status: LeadStatus.won));
+
+    expect((await repository.getById('lead-1'))?.status, LeadStatus.won);
+  });
+
+  test('lets a rep edit a lead that is already Won', () async {
+    signIn(role: 'manager');
+    await repository.saveLocal(lead(status: LeadStatus.won));
+
+    signIn(role: 'rep');
+    await repository.saveLocal(lead(status: LeadStatus.won, name: 'Ada L'));
+
+    expect((await repository.getById('lead-1'))?.name, 'Ada L');
   });
 }
 

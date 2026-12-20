@@ -30,6 +30,9 @@ void main() {
     if (sl.isRegistered<SyncCoordinator>()) {
       await sl<SyncCoordinator>().dispose();
     }
+    if (sl.isRegistered<ConnectivityCubit>()) {
+      await sl<ConnectivityCubit>().close();
+    }
     if (sl.isRegistered<HiveStorage>()) {
       await sl<HiveStorage>().dispose();
     }
@@ -59,10 +62,23 @@ void main() {
     expect(sl<SyncQueueRepository>(), same(sl<SyncQueueRepository>()));
     expect(sl<SyncRecordRepository>(), same(sl<SyncRecordRepository>()));
     expect(sl<SyncService>(), same(sl<SyncService>()));
+    expect(sl<SyncCoordinator>(), same(sl<SyncCoordinator>()));
   });
 
   test('registers blocs as factories', () {
     expect(sl<AuthBloc>(), isNot(same(sl<AuthBloc>())));
     expect(sl<LeadListBloc>(), isNot(same(sl<LeadListBloc>())));
+    expect(
+      sl<LeadFormBloc>(
+        param1: const LeadActor(userId: 'rep-1', isManager: false),
+      ),
+      isNot(
+        same(
+          sl<LeadFormBloc>(
+            param1: const LeadActor(userId: 'rep-1', isManager: false),
+          ),
+        ),
+      ),
+    );
   });
 }

@@ -4,17 +4,24 @@ import 'package:get_it/get_it.dart';
 
 import '../data/datasources/lead_local_datasource.dart';
 import '../data/datasources/lead_remote_datasource.dart';
+import '../data/lead_actor_reader_impl.dart';
 import '../data/repositories/lead_repository_impl.dart';
 import '../data/sync/lead_sync_adapter.dart';
 import '../data/sync/lead_sync_ports_impl.dart';
+import '../domain/lead_actor.dart';
+import '../domain/lead_actor_reader.dart';
 import '../domain/repositories/lead_repository.dart';
 import '../domain/sync/lead_sync_ports.dart';
 import '../domain/usecases/create_lead_usecase.dart';
 import '../domain/usecases/delete_lead_usecase.dart';
+import '../domain/usecases/get_lead_usecase.dart';
 import '../domain/usecases/get_leads_usecase.dart';
 import '../domain/usecases/refresh_leads_usecase.dart';
 import '../domain/usecases/update_lead_usecase.dart';
+import '../domain/usecases/watch_lead_usecase.dart';
 import '../domain/usecases/watch_leads_usecase.dart';
+import '../presentation/bloc/lead_detail_bloc.dart';
+import '../presentation/bloc/lead_form_bloc.dart';
 import '../presentation/bloc/lead_list_bloc.dart';
 
 void registerLeadsModule(GetIt sl) {
@@ -25,8 +32,9 @@ void registerLeadsModule(GetIt sl) {
     ..registerLazySingleton<LeadLocalDataSource>(
       () => LeadLocalDataSource(sl<LeadCacheRepository>()),
     )
+    ..registerLazySingleton<LeadActorReader>(() => TokenLeadActorReader(sl()))
     ..registerLazySingleton<LeadRepository>(
-      () => LeadRepositoryImpl(localDataSource: sl()),
+      () => LeadRepositoryImpl(localDataSource: sl(), actorReader: sl()),
     )
     ..registerLazySingleton<LeadSyncAdapter>(
       () => LeadSyncAdapter(localDataSource: sl(), remoteDataSource: sl()),
@@ -39,13 +47,16 @@ void registerLeadsModule(GetIt sl) {
       () => NetworkStatusMonitorImpl(sl<ConnectivityMonitor>()),
     )
     ..registerFactory<GetLeadsUseCase>(() => GetLeadsUseCase(sl()))
+    ..registerFactory<GetLeadUseCase>(() => GetLeadUseCase(sl()))
     ..registerFactory<WatchLeadsUseCase>(() => WatchLeadsUseCase(sl()))
+    ..registerFactory<WatchLeadUseCase>(() => WatchLeadUseCase(sl()))
     ..registerFactory<RefreshLeadsUseCase>(() => RefreshLeadsUseCase(sl()))
     ..registerFactory<CreateLeadUseCase>(
       () => CreateLeadUseCase(
         repository: sl(),
         outbox: sl(),
         syncScheduler: sl(),
+        actorReader: sl(),
       ),
     )
     ..registerFactory<UpdateLeadUseCase>(
@@ -53,6 +64,7 @@ void registerLeadsModule(GetIt sl) {
         repository: sl(),
         outbox: sl(),
         syncScheduler: sl(),
+        actorReader: sl(),
       ),
     )
     ..registerFactory<DeleteLeadUseCase>(
@@ -67,6 +79,22 @@ void registerLeadsModule(GetIt sl) {
         watchLeadsUseCase: sl(),
         refreshLeadsUseCase: sl(),
         networkStatusMonitor: sl(),
+      ),
+    )
+    ..registerFactoryParam<LeadFormBloc, LeadActor, String?>(
+      (actor, leadId) => LeadFormBloc(
+        createLeadUseCase: sl(),
+        updateLeadUseCase: sl(),
+        getLeadUseCase: sl(),
+        actor: actor,
+        leadId: leadId,
+      ),
+    )
+    ..registerFactoryParam<LeadDetailBloc, String, void>(
+      (leadId, _) => LeadDetailBloc(
+        watchLeadUseCase: sl(),
+        deleteLeadUseCase: sl(),
+        leadId: leadId,
       ),
     );
 

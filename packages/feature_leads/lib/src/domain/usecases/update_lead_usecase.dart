@@ -1,4 +1,8 @@
 import '../entities/lead.dart';
+import '../lead_access_policy.dart';
+import '../lead_actor_reader.dart';
+import '../lead_mutation_exception.dart';
+import '../lead_validator.dart';
 import '../repositories/lead_repository.dart';
 import '../sync/lead_sync_ports.dart';
 import 'create_lead_usecase.dart';
@@ -25,30 +29,62 @@ class UpdateLeadUseCase {
     required LeadRepository repository,
     required LeadOutbox outbox,
     required SyncScheduler syncScheduler,
+    required LeadActorReader actorReader,
+    LeadValidator validator = const LeadValidator(),
+    LeadAccessPolicy accessPolicy = const LeadAccessPolicy(),
     DateTime Function()? clock,
   }) : _repository = repository,
        _outbox = outbox,
        _syncScheduler = syncScheduler,
+       _actorReader = actorReader,
+       _validator = validator,
+       _accessPolicy = accessPolicy,
        _clock = clock ?? DateTime.now;
 
   final LeadRepository _repository;
   final LeadOutbox _outbox;
   final SyncScheduler _syncScheduler;
+  final LeadActorReader _actorReader;
+  final LeadValidator _validator;
+  final LeadAccessPolicy _accessPolicy;
   final DateTime Function() _clock;
 
   Future<Lead> call(UpdateLeadParams params) async {
     final existing = await _repository.getById(params.id);
     if (existing == null) {
-      throw StateError('Lead ${params.id} was not found');
+      throw LeadMutationException('Lead ${params.id} was not found');
     }
 
     final updated = existing.copyWith(
-      name: params.name,
-      company: params.company,
-      phone: params.phone,
+      name: params.name?.trim(),
+      company: params.company?.trim(),
+      phone: params.phone?.trim(),
       status: params.status,
       updatedAt: _clock().toUtc(),
     );
+
+    final validationError = _validator.validate(
+      name: updated.name,
+      company: updated.company,
+      phone: updated.phone,
+    );
+    if (validationError != null) {
+      throw LeadMutationException(validationError);
+    }
+
+    final actor = await _actorReader.currentActor();
+    if (actor == null) {
+      throw const LeadMutationException('Sign in to change leads');
+    }
+    if (!_accessPolicy.canChangeStatus(
+      previous: existing.status,
+      next: updated.status,
+      isManager: actor.isManager,
+    )) {
+      throw const LeadMutationException(
+        'Only managers can mark a lead Won or Lost',
+      );
+    }
 
     await _repository.saveLocal(updated);
     await _outbox.enqueue(

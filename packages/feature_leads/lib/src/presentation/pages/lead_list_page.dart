@@ -1,15 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:get_it/get_it.dart';
 
+import '../../domain/lead_actor.dart';
+import '../bloc/lead_detail_bloc.dart';
+import '../bloc/lead_form_bloc.dart';
 import '../bloc/lead_list_bloc.dart';
 import '../widgets/lead_list_status_view.dart';
 import '../widgets/lead_list_tile.dart';
 import '../widgets/lead_search_field.dart';
-import '../widgets/offline_banner.dart';
+import 'lead_detail_page.dart';
+import 'lead_form_page.dart';
 
 class LeadListPage extends StatelessWidget {
-  const LeadListPage({required this.onLogout, super.key});
+  const LeadListPage({required this.actor, required this.onLogout, super.key});
 
+  final LeadActor actor;
   final VoidCallback onLogout;
 
   @override
@@ -32,17 +38,13 @@ class LeadListPage extends StatelessWidget {
           ),
         ],
       ),
+      floatingActionButton: FloatingActionButton(
+        tooltip: 'New lead',
+        onPressed: () => _openCreate(context),
+        child: const Icon(Icons.add),
+      ),
       body: Column(
         children: [
-          BlocBuilder<LeadListBloc, LeadListState>(
-            buildWhen: (previous, current) =>
-                previous.isOffline != current.isOffline,
-            builder: (context, state) {
-              return state.isOffline
-                  ? const OfflineBanner()
-                  : const SizedBox.shrink();
-            },
-          ),
           LeadSearchField(
             onChanged: (query) {
               context.read<LeadListBloc>().add(LeadListSearchChanged(query));
@@ -69,7 +71,10 @@ class LeadListPage extends StatelessWidget {
                       context.read<LeadListBloc>().add(const LeadListRetried());
                     },
                   ),
-                  LeadListStatus.success => _LeadList(state: state),
+                  LeadListStatus.success => _LeadList(
+                    state: state,
+                    actor: actor,
+                  ),
                 };
               },
             ),
@@ -78,12 +83,26 @@ class LeadListPage extends StatelessWidget {
       ),
     );
   }
+
+  Future<void> _openCreate(BuildContext context) {
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BlocProvider(
+          create: (_) =>
+              GetIt.instance<LeadFormBloc>(param1: actor)
+                ..add(const LeadFormStarted()),
+          child: LeadFormPage(actor: actor),
+        ),
+      ),
+    );
+  }
 }
 
 class _LeadList extends StatelessWidget {
-  const _LeadList({required this.state});
+  const _LeadList({required this.state, required this.actor});
 
   final LeadListState state;
+  final LeadActor actor;
 
   @override
   Widget build(BuildContext context) {
@@ -114,7 +133,22 @@ class _LeadList extends StatelessWidget {
                 child: Center(child: CircularProgressIndicator()),
               );
             }
-            return LeadListTile(lead: state.leads[index]);
+            final lead = state.leads[index];
+            return LeadListTile(
+              lead: lead,
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => BlocProvider(
+                      create: (_) =>
+                          GetIt.instance<LeadDetailBloc>(param1: lead.id)
+                            ..add(const LeadDetailStarted()),
+                      child: LeadDetailPage(actor: actor, leadId: lead.id),
+                    ),
+                  ),
+                );
+              },
+            );
           },
         ),
       ),

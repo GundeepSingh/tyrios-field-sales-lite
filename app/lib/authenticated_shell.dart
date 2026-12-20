@@ -20,13 +20,25 @@ class AuthenticatedShell extends StatelessWidget {
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(content: Text(state.message!)));
       },
-      child: BlocProvider(
-        create: (_) => sl<LeadListBloc>()..add(const LeadListStarted()),
-        child: LeadListPage(
-          onLogout: () {
-            context.read<AuthBloc>().add(const AuthLogoutRequested());
-          },
-        ),
+      child: BlocBuilder<AuthBloc, AuthState>(
+        builder: (context, state) {
+          final session = state.session;
+          if (session == null) {
+            return const SizedBox.shrink();
+          }
+          return BlocProvider(
+            create: (_) => sl<LeadListBloc>()..add(const LeadListStarted()),
+            child: LeadListPage(
+              actor: LeadActor(
+                userId: session.userId,
+                isManager: session.isManager,
+              ),
+              onLogout: () {
+                context.read<AuthBloc>().add(const AuthLogoutRequested());
+              },
+            ),
+          );
+        },
       ),
     );
   }

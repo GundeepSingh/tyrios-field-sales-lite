@@ -1,15 +1,26 @@
 import '../../domain/entities/lead.dart';
+import '../../domain/lead_access_policy.dart';
+import '../../domain/lead_actor_reader.dart';
+import '../../domain/lead_mutation_exception.dart';
 import '../../domain/lead_paging.dart';
 import '../../domain/repositories/lead_repository.dart';
 import '../datasources/lead_local_datasource.dart';
 import '../models/lead_model.dart';
 
-/// Reads and writes Hive only. Synchronization is owned by the sync engine.
+/// Reads and writes Hive only. User writes are authorized here, not in the UI.
+/// Sync pulls bypass this path so server Won/Lost values can still land locally.
 class LeadRepositoryImpl implements LeadRepository {
-  const LeadRepositoryImpl({required LeadLocalDataSource localDataSource})
-    : _localDataSource = localDataSource;
+  const LeadRepositoryImpl({
+    required LeadLocalDataSource localDataSource,
+    required LeadActorReader actorReader,
+    LeadAccessPolicy accessPolicy = const LeadAccessPolicy(),
+  }) : _localDataSource = localDataSource,
+       _actorReader = actorReader,
+       _accessPolicy = accessPolicy;
 
   final LeadLocalDataSource _localDataSource;
+  final LeadActorReader _actorReader;
+  final LeadAccessPolicy _accessPolicy;
 
   @override
   Future<LeadPage> getLeads({required int page, String query = ''}) async {
@@ -36,8 +47,26 @@ class LeadRepositoryImpl implements LeadRepository {
   }
 
   @override
-  Future<void> saveLocal(Lead lead) {
-    return _localDataSource.upsert(LeadModel.fromEntity(lead));
+  Future<void> saveLocal(Lead lead) async {
+    final actor = await _actorReader.currentActor();
+    if (actor == null) {
+      throw const LeadMutationException('Sign in to change leads');
+    }
+
+    final existing = await _localDataSource.readById(lead.id);
+    if (!_accessPolicy.canChangeStatus(
+      previous: existing == null
+          ? null
+          : LeadModel.statusFromString(existing.status),
+      next: lead.status,
+      isManager: actor.isManager,
+    )) {
+      throw const LeadMutationException(
+        'Only managers can mark a lead Won or Lost',
+      );
+    }
+
+    await _localDataSource.upsert(LeadModel.fromEntity(lead));
   }
 
   @override

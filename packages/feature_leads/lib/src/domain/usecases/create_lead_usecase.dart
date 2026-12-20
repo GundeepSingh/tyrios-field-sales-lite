@@ -1,6 +1,10 @@
 import 'package:uuid/uuid.dart';
 
 import '../entities/lead.dart';
+import '../lead_access_policy.dart';
+import '../lead_actor_reader.dart';
+import '../lead_mutation_exception.dart';
+import '../lead_validator.dart';
 import '../repositories/lead_repository.dart';
 import '../sync/lead_sync_ports.dart';
 
@@ -26,26 +30,57 @@ class CreateLeadUseCase {
     required LeadRepository repository,
     required LeadOutbox outbox,
     required SyncScheduler syncScheduler,
+    required LeadActorReader actorReader,
+    LeadValidator validator = const LeadValidator(),
+    LeadAccessPolicy accessPolicy = const LeadAccessPolicy(),
     Uuid uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _repository = repository,
        _outbox = outbox,
        _syncScheduler = syncScheduler,
+       _actorReader = actorReader,
+       _validator = validator,
+       _accessPolicy = accessPolicy,
        _uuid = uuid,
        _clock = clock ?? DateTime.now;
 
   final LeadRepository _repository;
   final LeadOutbox _outbox;
   final SyncScheduler _syncScheduler;
+  final LeadActorReader _actorReader;
+  final LeadValidator _validator;
+  final LeadAccessPolicy _accessPolicy;
   final Uuid _uuid;
   final DateTime Function() _clock;
 
   Future<Lead> call(CreateLeadParams params) async {
-    final lead = Lead(
-      id: _uuid.v4(),
+    final validationError = _validator.validate(
       name: params.name,
       company: params.company,
       phone: params.phone,
+    );
+    if (validationError != null) {
+      throw LeadMutationException(validationError);
+    }
+
+    final actor = await _actorReader.currentActor();
+    if (actor == null) {
+      throw const LeadMutationException('Sign in to change leads');
+    }
+    if (!_accessPolicy.canChangeStatus(
+      next: params.status,
+      isManager: actor.isManager,
+    )) {
+      throw const LeadMutationException(
+        'Only managers can mark a lead Won or Lost',
+      );
+    }
+
+    final lead = Lead(
+      id: _uuid.v4(),
+      name: params.name.trim(),
+      company: params.company.trim(),
+      phone: params.phone.trim(),
       status: params.status,
       assignedTo: params.assignedTo,
       version: 1,

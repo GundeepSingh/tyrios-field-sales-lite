@@ -35,7 +35,10 @@ void main() {
       MaterialApp(
         home: BlocProvider<LeadListBloc>.value(
           value: bloc,
-          child: LeadListPage(onLogout: () {}),
+          child: LeadListPage(
+            actor: const LeadActor(userId: 'rep-1', isManager: false),
+            onLogout: () {},
+          ),
         ),
       ),
     );
@@ -51,7 +54,7 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
   });
 
-  testWidgets('shows cached leads and the offline banner', (tester) async {
+  testWidgets('shows cached leads from local state', (tester) async {
     when(() => bloc.state).thenReturn(
       LeadListState(
         status: LeadListStatus.success,
@@ -63,7 +66,6 @@ void main() {
     await pumpPage(tester);
 
     expect(find.text('Ada Lovelace'), findsOneWidget);
-    expect(find.text('Offline'), findsOneWidget);
     expect(find.text('Search leads by name'), findsOneWidget);
   });
 

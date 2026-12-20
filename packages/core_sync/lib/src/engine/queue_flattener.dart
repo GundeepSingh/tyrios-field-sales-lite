@@ -27,39 +27,43 @@ class QueueFlattener {
   }
 
   SyncEntry? _collapse(List<SyncEntry> group) {
-    var operation = SyncOperationX.parse(group.first.operation);
-    var payload = group.first.payload;
-    var retryCount = group.first.retryCount;
-    final id = group.first.id;
-    final createdAt = group.first.createdAt;
+    SyncEntry? collapsed;
 
-    for (final entry in group.skip(1)) {
-      final next = SyncOperationX.parse(entry.operation);
-      retryCount = entry.retryCount > retryCount
-          ? entry.retryCount
-          : retryCount;
-      if (operation == SyncOperation.create && next == SyncOperation.delete) {
-        return null;
-      }
-      if (next == SyncOperation.delete) {
-        operation = SyncOperation.delete;
-        payload = entry.payload;
+    for (final entry in group) {
+      if (collapsed == null) {
+        collapsed = entry;
         continue;
       }
-      payload = entry.payload;
-      if (operation != SyncOperation.create) {
-        operation = next;
+
+      final retryCount = entry.retryCount > collapsed.retryCount
+          ? entry.retryCount
+          : collapsed.retryCount;
+      final operation = SyncOperationX.parse(collapsed.operation);
+      final next = SyncOperationX.parse(entry.operation);
+
+      if (operation == SyncOperation.create && next == SyncOperation.delete) {
+        collapsed = null;
+        continue;
       }
+
+      if (next == SyncOperation.delete) {
+        collapsed = collapsed.copyWith(
+          operation: SyncOperation.delete.wireName,
+          payload: entry.payload,
+          retryCount: retryCount,
+        );
+        continue;
+      }
+
+      collapsed = collapsed.copyWith(
+        operation: operation == SyncOperation.create
+            ? SyncOperation.create.wireName
+            : next.wireName,
+        payload: entry.payload,
+        retryCount: retryCount,
+      );
     }
 
-    return SyncEntry(
-      id: id,
-      entityType: group.first.entityType,
-      entityId: group.first.entityId,
-      operation: operation.wireName,
-      payload: payload,
-      createdAt: createdAt,
-      retryCount: retryCount,
-    );
+    return collapsed;
   }
 }

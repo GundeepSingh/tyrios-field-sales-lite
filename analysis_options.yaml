@@ -16,7 +16,6 @@ analyzer:
 linter:
   rules:
     always_declare_return_types: true
-    always_use_package_imports: true
     avoid_print: true
     avoid_redundant_argument_values: true
     cancel_subscriptions: true

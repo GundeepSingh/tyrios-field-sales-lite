@@ -54,8 +54,9 @@ void main() {
       updatedAt: DateTime.utc(2026, 4),
     );
 
-    await service.sync();
+    final outcome = await service.sync();
 
+    expect(outcome, SyncOutcome.success);
     expect(adapter.calls, ['update', 'pull']);
     expect(adapter.local['lead-1']?['name'], 'Local');
     expect(await queue.getAll(), isEmpty);
@@ -70,8 +71,9 @@ void main() {
       updatedAt: DateTime.utc(2026, 4),
     );
 
-    await service.sync();
+    final outcome = await service.sync();
 
+    expect(outcome, SyncOutcome.offline);
     expect(adapter.calls, isEmpty);
     expect(adapter.local, isEmpty);
   });
@@ -87,6 +89,71 @@ void main() {
 
     expect(adapter.local['lead-1']?['name'], 'Server');
     expect(adapter.updateItemSyncCalls, 1);
+    expect(await queue.getAll(), isEmpty);
+  });
+
+  test('flattens create plus updates into a single create upload', () async {
+    adapter.local['lead-1'] = _lead(
+      id: 'lead-1',
+      name: 'Latest',
+      updatedAt: DateTime.utc(2026, 4, 3),
+    );
+    await queue.enqueue(
+      SyncEntry(
+        id: 'op-1',
+        entityType: 'lead',
+        entityId: 'lead-1',
+        operation: 'create',
+        payload: _lead(
+          id: 'lead-1',
+          name: 'Original',
+          updatedAt: DateTime.utc(2026, 4, 2),
+        ),
+        createdAt: DateTime.utc(2026, 4, 2),
+      ),
+    );
+    await queue.enqueue(
+      SyncEntry(
+        id: 'op-2',
+        entityType: 'lead',
+        entityId: 'lead-1',
+        operation: 'update',
+        payload: adapter.local['lead-1']!,
+        createdAt: DateTime.utc(2026, 4, 3),
+      ),
+    );
+
+    await service.sync();
+
+    expect(adapter.calls.where((call) => call == 'create'), hasLength(1));
+    expect(adapter.calls.where((call) => call == 'update'), isEmpty);
+    expect(adapter.remote['lead-1']?['name'], 'Latest');
+    expect(await queue.getAll(), isEmpty);
+  });
+
+  test('uploads a pending delete and removes the local row', () async {
+    adapter.local['lead-1'] = _lead(
+      id: 'lead-1',
+      name: 'Gone',
+      updatedAt: DateTime.utc(2026, 4, 2),
+    );
+    adapter.remote['lead-1'] = adapter.local['lead-1']!;
+    await queue.enqueue(
+      SyncEntry(
+        id: 'op-1',
+        entityType: 'lead',
+        entityId: 'lead-1',
+        operation: 'delete',
+        payload: adapter.local['lead-1']!,
+        createdAt: DateTime.utc(2026, 4, 2),
+      ),
+    );
+
+    await service.sync();
+
+    expect(adapter.calls, containsAll(['delete', 'pull']));
+    expect(adapter.local, isEmpty);
+    expect(adapter.remote, isEmpty);
     expect(await queue.getAll(), isEmpty);
   });
 
@@ -115,12 +182,154 @@ void main() {
         ),
       );
 
-      await service.sync();
+      final outcome = await service.sync();
 
+      expect(outcome, SyncOutcome.failure);
       expect(adapter.local['lead-1']?['name'], 'Local');
       expect(await queue.getAll(), isNotEmpty);
     },
   );
+
+  test(
+    'LastWriteWin applies a newer server row and drops the pending write',
+    () async {
+      adapter.local['lead-1'] = _lead(
+        id: 'lead-1',
+        name: 'Local',
+        updatedAt: DateTime.utc(2026, 4, 2),
+      );
+      adapter.remote['lead-1'] = _lead(
+        id: 'lead-1',
+        name: 'Server',
+        updatedAt: DateTime.utc(2026, 4, 3),
+      );
+      adapter.failUpdates = true;
+      await queue.enqueue(
+        SyncEntry(
+          id: 'op-1',
+          entityType: 'lead',
+          entityId: 'lead-1',
+          operation: 'update',
+          payload: adapter.local['lead-1']!,
+          createdAt: DateTime.utc(2026, 4, 2),
+        ),
+      );
+
+      await service.sync();
+
+      expect(adapter.local['lead-1']?['name'], 'Server');
+      expect(await queue.getAll(), isEmpty);
+    },
+  );
+
+  test('LastWriteWin keeps the local row when timestamps are equal', () async {
+    final timestamp = DateTime.utc(2026, 4, 2);
+    adapter.local['lead-1'] = _lead(
+      id: 'lead-1',
+      name: 'Local',
+      updatedAt: timestamp,
+    );
+    adapter.remote['lead-1'] = _lead(
+      id: 'lead-1',
+      name: 'Server',
+      updatedAt: timestamp,
+    );
+    adapter.failUpdates = true;
+    await queue.enqueue(
+      SyncEntry(
+        id: 'op-1',
+        entityType: 'lead',
+        entityId: 'lead-1',
+        operation: 'update',
+        payload: adapter.local['lead-1']!,
+        createdAt: timestamp,
+      ),
+    );
+
+    await service.sync();
+
+    expect(adapter.local['lead-1']?['name'], 'Local');
+    expect(await queue.getAll(), isNotEmpty);
+  });
+
+  test(
+    'LastWriteWin overwrites a stale local row that has no pending write',
+    () async {
+      adapter.local['lead-1'] = _lead(
+        id: 'lead-1',
+        name: 'Local',
+        updatedAt: DateTime.utc(2026, 4),
+      );
+      adapter.remote['lead-1'] = _lead(
+        id: 'lead-1',
+        name: 'Server',
+        updatedAt: DateTime.utc(2026, 4, 2),
+      );
+
+      await service.sync();
+
+      expect(adapter.local['lead-1']?['name'], 'Server');
+    },
+  );
+
+  test('removes a local row that disappeared on the server', () async {
+    adapter.local['lead-1'] = _lead(
+      id: 'lead-1',
+      name: 'Stale',
+      updatedAt: DateTime.utc(2026, 4),
+    );
+
+    await service.sync();
+
+    expect(adapter.local, isEmpty);
+  });
+
+  test('keeps a local-only row that is still waiting in the outbox', () async {
+    adapter.local['lead-1'] = _lead(
+      id: 'lead-1',
+      name: 'Offline',
+      updatedAt: DateTime.utc(2026, 4, 2),
+    );
+    adapter.failCreates = true;
+    await queue.enqueue(
+      SyncEntry(
+        id: 'op-1',
+        entityType: 'lead',
+        entityId: 'lead-1',
+        operation: 'create',
+        payload: adapter.local['lead-1']!,
+        createdAt: DateTime.utc(2026, 4, 2),
+      ),
+    );
+
+    await service.sync();
+
+    expect(adapter.local['lead-1']?['name'], 'Offline');
+    expect((await queue.getAll()).single.retryCount, 1);
+  });
+
+  test('increments retryCount when an upload fails', () async {
+    adapter.local['lead-1'] = _lead(
+      id: 'lead-1',
+      name: 'Local',
+      updatedAt: DateTime.utc(2026, 4, 3),
+    );
+    adapter.failUpdates = true;
+    await queue.enqueue(
+      SyncEntry(
+        id: 'op-1',
+        entityType: 'lead',
+        entityId: 'lead-1',
+        operation: 'update',
+        payload: adapter.local['lead-1']!,
+        createdAt: DateTime.utc(2026, 4, 3),
+      ),
+    );
+
+    await service.sync();
+
+    expect((await queue.getAll()).single.retryCount, 1);
+  });
 
   test('retries a failed upload after backoff', () async {
     adapter.local['lead-1'] = _lead(
@@ -148,6 +357,21 @@ void main() {
 
     expect(adapter.calls.where((call) => call == 'update').length, 2);
     expect(await queue.getAll(), isEmpty);
+  });
+
+  test('coalesces overlapping sync calls into one run', () async {
+    adapter.remote['lead-1'] = _lead(
+      id: 'lead-1',
+      name: 'Server',
+      updatedAt: DateTime.utc(2026, 4),
+    );
+    adapter.pullDelay = const Duration(milliseconds: 30);
+
+    final first = service.sync();
+    final second = service.sync();
+    await Future.wait([first, second]);
+
+    expect(adapter.calls.where((call) => call == 'pull'), hasLength(1));
   });
 }
 
@@ -231,6 +455,8 @@ class FakeLeadAdapter implements SyncEntityAdapter {
   final List<String> calls = [];
   int updateItemSyncCalls = 0;
   bool failUpdates = false;
+  bool failCreates = false;
+  Duration pullDelay = Duration.zero;
 
   @override
   String get entityType => 'lead';
@@ -240,6 +466,9 @@ class FakeLeadAdapter implements SyncEntityAdapter {
     Map<String, dynamic> payload,
   ) async {
     calls.add('create');
+    if (failCreates) {
+      throw Exception('create failed');
+    }
     remote[payload['id'] as String] = payload;
     return payload;
   }
@@ -261,6 +490,9 @@ class FakeLeadAdapter implements SyncEntityAdapter {
   @override
   Future<List<Map<String, dynamic>>> pullRemote() async {
     calls.add('pull');
+    if (pullDelay > Duration.zero) {
+      await Future<void>.delayed(pullDelay);
+    }
     return remote.values.toList();
   }
 

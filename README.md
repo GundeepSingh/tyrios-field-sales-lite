@@ -222,7 +222,29 @@ flutter run --flavor prod
 
 The launcher name is `appName`. The login page uses `loginTitle`, which is different for each flavor.
 
-Save, edit, delete, and sync write structured logs under `tyrios.leads` and `tyrios.sync`. Filter those names in DevTools or `adb logcat` to follow a local write through the outbox, upload, conflict handling, and pull. Dio traffic stays under `tyrios.dio` in the dev flavor. Logs never include tokens or passwords.
+Save, edit, delete, and sync write structured logs under `tyrios.leads` and `tyrios.sync`. Auth events use `tyrios.auth`. Dio traffic stays under `tyrios.dio` in the dev flavor, including status codes. Filter those names in DevTools or `adb logcat`.
+
+A successful access-token refresh looks like:
+
+```text
+[tyrios.auth] 401 GET .../leads, refreshing access token
+[tyrios.dio] --> POST .../auth/refresh
+[tyrios.auth] refresh succeeded, tokens rotated
+[tyrios.auth] retrying GET .../leads after refresh
+[tyrios.dio] <-- 200 GET .../leads
+```
+
+An expired refresh token looks like:
+
+```text
+[tyrios.auth] 401 GET .../leads, refreshing access token
+[tyrios.dio] --> POST .../auth/refresh
+[tyrios.auth] session expired, clearing tokens
+[tyrios.auth] session expired, signing out
+[tyrios.auth] logout succeeded, showing login
+```
+
+Logs never include tokens or passwords.
 
 Both flavors currently use the in-app mock API, so the assignment app stays runnable without a hosted backend.
 

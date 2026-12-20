@@ -6,6 +6,8 @@ class AppLogger {
 
   static const leads = 'tyrios.leads';
   static const sync = 'tyrios.sync';
+  static const auth = 'tyrios.auth';
+  static const dio = 'tyrios.dio';
 
   final bool enabled;
 

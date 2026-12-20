@@ -8,6 +8,8 @@ void main() {
     expect(logger.enabled, isTrue);
     expect(AppLogger.leads, 'tyrios.leads');
     expect(AppLogger.sync, 'tyrios.sync');
+    expect(AppLogger.auth, 'tyrios.auth');
+    expect(AppLogger.dio, 'tyrios.dio');
   });
 
   test('skips writes when logging is disabled', () {

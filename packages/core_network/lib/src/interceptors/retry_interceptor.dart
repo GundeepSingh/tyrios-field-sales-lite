@@ -1,3 +1,4 @@
+import 'package:core_common/core_common.dart';
 import 'package:dio/dio.dart';
 
 /// Retries transient failures for safe requests.
@@ -7,11 +8,14 @@ class RetryInterceptor extends Interceptor {
     required Dio dio,
     this.maxRetries = 2,
     this.retryDelay = const Duration(milliseconds: 300),
-  }) : _dio = dio;
+    AppLogger logger = const AppLogger(),
+  }) : _dio = dio,
+       _logger = logger;
 
   static const retryCountKey = 'tyrios.retryCount';
 
   final Dio _dio;
+  final AppLogger _logger;
   final int maxRetries;
   final Duration retryDelay;
 
@@ -28,6 +32,12 @@ class RetryInterceptor extends Interceptor {
 
     final nextAttempt = attempt + 1;
     err.requestOptions.extra[retryCountKey] = nextAttempt;
+    _logger.info(
+      AppLogger.dio,
+      'retry ${err.requestOptions.method} ${err.requestOptions.uri} '
+      'attempt=$nextAttempt/$maxRetries '
+      'status=${err.response?.statusCode ?? err.type.name}',
+    );
     if (retryDelay > Duration.zero) {
       await Future<void>.delayed(retryDelay * nextAttempt);
     }

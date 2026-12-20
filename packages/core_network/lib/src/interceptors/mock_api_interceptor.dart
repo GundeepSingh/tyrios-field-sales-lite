@@ -37,7 +37,8 @@ class MockApiInterceptor extends Interceptor {
       return;
     }
 
-    handler.resolve(dioResponse);
+    // `true` lets later response interceptors, including logging, see the result.
+    handler.resolve(dioResponse, true);
   }
 
   String? _authorizationHeader(RequestOptions options) {

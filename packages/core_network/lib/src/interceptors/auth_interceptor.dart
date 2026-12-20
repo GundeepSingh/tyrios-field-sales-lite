@@ -13,15 +13,18 @@ class AuthInterceptor extends Interceptor {
     required Dio dio,
     required TokenStore tokenStore,
     SessionExpiryNotifier? sessionExpiryNotifier,
+    AppLogger logger = const AppLogger(),
   }) : _dio = dio,
        _tokenStore = tokenStore,
-       _sessionExpiryNotifier = sessionExpiryNotifier;
+       _sessionExpiryNotifier = sessionExpiryNotifier,
+       _logger = logger;
 
   static const retriedAfterRefreshKey = 'tyrios.retriedAfterRefresh';
 
   final Dio _dio;
   final TokenStore _tokenStore;
   final SessionExpiryNotifier? _sessionExpiryNotifier;
+  final AppLogger _logger;
   final List<Completer<String?>> _refreshWaiters = [];
   Future<void>? _refreshInFlight;
 
@@ -36,6 +39,10 @@ class AuthInterceptor extends Interceptor {
     }
 
     if (_refreshInFlight != null) {
+      _logger.info(
+        AppLogger.auth,
+        'refresh in flight, waiting ${options.method} ${options.uri}',
+      );
       final token = await _waitForFreshToken();
       if (token == null || token.isEmpty) {
         handler.reject(_unauthorized(options), true);
@@ -69,9 +76,20 @@ class AuthInterceptor extends Interceptor {
       return;
     }
 
+    _logger.info(
+      AppLogger.auth,
+      '401 ${err.requestOptions.method} ${err.requestOptions.uri}, '
+      'refreshing access token',
+    );
+
     try {
       final accessToken = await _waitForFreshToken();
       if (accessToken == null || accessToken.isEmpty) {
+        _logger.error(
+          AppLogger.auth,
+          'refresh failed, not retrying ${err.requestOptions.method} '
+          '${err.requestOptions.uri}',
+        );
         handler.next(err);
         return;
       }
@@ -79,9 +97,23 @@ class AuthInterceptor extends Interceptor {
       final request = err.requestOptions;
       request.headers['Authorization'] = 'Bearer $accessToken';
       request.extra[retriedAfterRefreshKey] = true;
+      _logger.info(
+        AppLogger.auth,
+        'retrying ${request.method} ${request.uri} after refresh',
+      );
       final response = await _dio.fetch<dynamic>(request);
+      _logger.info(
+        AppLogger.auth,
+        'retry succeeded ${request.method} ${request.uri} '
+        'status=${response.statusCode}',
+      );
       handler.resolve(response);
     } on DioException catch (retryError) {
+      _logger.error(
+        AppLogger.auth,
+        'retry failed ${err.requestOptions.method} ${err.requestOptions.uri}',
+        error: retryError,
+      );
       handler.next(retryError);
     }
   }
@@ -97,8 +129,14 @@ class AuthInterceptor extends Interceptor {
     String? accessToken;
     try {
       accessToken = await _performRefresh();
-    } on Object {
+    } on Object catch (error, stackTrace) {
       accessToken = null;
+      _logger.error(
+        AppLogger.auth,
+        'refresh failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
 
     if (accessToken == null) {
@@ -118,9 +156,11 @@ class AuthInterceptor extends Interceptor {
   Future<String?> _performRefresh() async {
     final refreshToken = await _tokenStore.readRefreshToken();
     if (refreshToken == null || refreshToken.isEmpty) {
+      _logger.error(AppLogger.auth, 'refresh skipped, no refresh token');
       return null;
     }
 
+    _logger.info(AppLogger.auth, 'refresh start');
     final response = await _dio.post<Map<String, dynamic>>(
       '/auth/refresh',
       data: {'refreshToken': refreshToken},
@@ -128,6 +168,7 @@ class AuthInterceptor extends Interceptor {
     final accessToken = response.data?['accessToken'] as String?;
     final nextRefreshToken = response.data?['refreshToken'] as String?;
     if (accessToken == null || nextRefreshToken == null) {
+      _logger.error(AppLogger.auth, 'refresh failed, token payload incomplete');
       return null;
     }
 
@@ -135,11 +176,13 @@ class AuthInterceptor extends Interceptor {
       accessToken: accessToken,
       refreshToken: nextRefreshToken,
     );
+    _logger.info(AppLogger.auth, 'refresh succeeded, tokens rotated');
     return accessToken;
   }
 
   Future<void> _expireSession() async {
     await _tokenStore.clear();
+    _logger.error(AppLogger.auth, 'session expired, clearing tokens');
     _sessionExpiryNotifier?.notifyExpired();
   }
 

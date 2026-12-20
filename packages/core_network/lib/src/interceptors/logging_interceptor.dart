@@ -1,25 +1,28 @@
-import 'dart:developer' as developer;
-
+import 'package:core_common/core_common.dart';
 import 'package:dio/dio.dart';
 
 /// Logs method, path, status, and duration.
 /// Secrets in headers and bodies are redacted. Disabled outside development.
 class LoggingInterceptor extends Interceptor {
-  LoggingInterceptor({required this.enabled});
+  LoggingInterceptor({
+    required this.enabled,
+    AppLogger logger = const AppLogger(),
+  }) : _logger = logger;
 
   static const _startedAtKey = 'tyrios.startedAt';
 
   final bool enabled;
+  final AppLogger _logger;
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     if (enabled) {
       options.extra[_startedAtKey] = DateTime.now();
-      developer.log(
+      _logger.info(
+        AppLogger.dio,
         '--> ${options.method} ${options.uri}\n'
         'headers: ${_redact(options.headers)}\n'
         'body: ${_redact(options.data)}',
-        name: 'tyrios.dio',
       );
     }
     handler.next(options);
@@ -31,10 +34,10 @@ class LoggingInterceptor extends Interceptor {
     ResponseInterceptorHandler handler,
   ) {
     if (enabled) {
-      developer.log(
+      _logger.info(
+        AppLogger.dio,
         '<-- ${response.statusCode} ${response.requestOptions.method} '
         '${response.requestOptions.uri} (${_elapsed(response.requestOptions)})',
-        name: 'tyrios.dio',
       );
     }
     handler.next(response);
@@ -43,10 +46,12 @@ class LoggingInterceptor extends Interceptor {
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
     if (enabled) {
-      developer.log(
-        '<-- ERROR ${err.requestOptions.method} ${err.requestOptions.uri} '
-        '(${_elapsed(err.requestOptions)}) ${err.error ?? err.message}',
-        name: 'tyrios.dio',
+      final statusCode = err.response?.statusCode;
+      _logger.error(
+        AppLogger.dio,
+        '<-- ${statusCode ?? 'ERR'} ${err.requestOptions.method} '
+        '${err.requestOptions.uri} (${_elapsed(err.requestOptions)}) '
+        '${err.error ?? err.message}',
         error: err,
       );
     }

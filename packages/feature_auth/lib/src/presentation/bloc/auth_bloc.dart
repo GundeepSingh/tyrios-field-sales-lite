@@ -20,9 +20,11 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     required RestoreSessionUseCase restoreSessionUseCase,
     required SessionExpiryNotifier sessionExpiryNotifier,
     LoginForm initialForm = const LoginForm(),
+    AppLogger logger = const AppLogger(),
   }) : _loginUseCase = loginUseCase,
        _logoutUseCase = logoutUseCase,
        _restoreSessionUseCase = restoreSessionUseCase,
+       _logger = logger,
        super(AuthState.unknown(form: initialForm)) {
     on<AuthStarted>(_onStarted);
     on<AuthEmailChanged>(_onEmailChanged);
@@ -38,19 +40,29 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final LoginUseCase _loginUseCase;
   final LogoutUseCase _logoutUseCase;
   final RestoreSessionUseCase _restoreSessionUseCase;
+  final AppLogger _logger;
   late final StreamSubscription<void> _expirySubscription;
 
   Future<void> _onStarted(AuthStarted event, Emitter<AuthState> emit) async {
     emit(AuthState.restoring(form: state.form));
     final result = await _restoreSessionUseCase(const NoParams());
     result.fold(
-      onFailure: (failure) =>
-          emit(AuthState.restoreFailure(failure.message, form: state.form)),
-      onSuccess: (session) => emit(
-        session == null
-            ? AuthState.unauthenticated(form: state.form)
-            : AuthState.authenticated(session, form: state.form),
-      ),
+      onFailure: (failure) {
+        _logger.error(AppLogger.auth, 'session restore failed');
+        emit(AuthState.restoreFailure(failure.message, form: state.form));
+      },
+      onSuccess: (session) {
+        if (session == null) {
+          _logger.info(AppLogger.auth, 'session restore found no session');
+          emit(AuthState.unauthenticated(form: state.form));
+          return;
+        }
+        _logger.info(
+          AppLogger.auth,
+          'session restored user=${session.userId} role=${session.role}',
+        );
+        emit(AuthState.authenticated(session, form: state.form));
+      },
     );
   }
 
@@ -98,10 +110,17 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       LoginParams(email: email, password: password),
     );
     result.fold(
-      onFailure: (failure) =>
-          emit(AuthState.failure(failure.message, form: state.form)),
-      onSuccess: (session) =>
-          emit(AuthState.authenticated(session, form: state.form)),
+      onFailure: (failure) {
+        _logger.error(AppLogger.auth, 'login failed');
+        emit(AuthState.failure(failure.message, form: state.form));
+      },
+      onSuccess: (session) {
+        _logger.info(
+          AppLogger.auth,
+          'login succeeded user=${session.userId} role=${session.role}',
+        );
+        emit(AuthState.authenticated(session, form: state.form));
+      },
     );
   }
 
@@ -116,15 +135,18 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthSessionExpired event,
     Emitter<AuthState> emit,
   ) {
+    _logger.error(AppLogger.auth, 'session expired, signing out');
     return _logout(emit);
   }
 
   Future<void> _logout(Emitter<AuthState> emit) async {
     final session = state.session;
     final form = state.form;
+    _logger.info(AppLogger.auth, 'logout start');
     final result = await _logoutUseCase(const NoParams());
     result.fold(
       onFailure: (failure) {
+        _logger.error(AppLogger.auth, 'logout failed');
         if (session != null) {
           emit(
             AuthState.authenticated(
@@ -137,7 +159,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         }
         emit(AuthState.failure(failure.message, form: form));
       },
-      onSuccess: (_) => emit(AuthState.unauthenticated(form: form)),
+      onSuccess: (_) {
+        _logger.info(AppLogger.auth, 'logout succeeded, showing login');
+        emit(AuthState.unauthenticated(form: form));
+      },
     );
   }
 

@@ -1,0 +1,60 @@
+name: tyrios_workspace
+description: TYRIOS Field Sales Lite monorepo.
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+workspace:
+  - app
+  - packages/core_common
+  - packages/core_network
+  - packages/core_storage
+  - packages/feature_auth
+  - packages/feature_leads
+
+dev_dependencies:
+  melos: ^8.11.1
+
+melos:
+  scripts:
+    analyze:
+      description: Analyze the workspace.
+      run: dart analyze --fatal-infos
+
+    format:
+      description: Check Dart formatting.
+      run: dart format --set-exit-if-changed .
+
+    test:
+      description: Run unit and widget tests in every package.
+      steps:
+        - test:dart
+        - test:flutter
+
+    test:dart:
+      private: true
+      exec:
+        command: dart test
+        failFast: true
+      packageFilters:
+        flutter: false
+        dirExists: test
+
+    test:flutter:
+      private: true
+      exec:
+        command: flutter test
+        concurrency: 1
+        failFast: true
+      packageFilters:
+        flutter: true
+        dirExists: test
+
+    gen:
+      description: Run build_runner in packages that declare it.
+      exec:
+        command: dart run build_runner build --delete-conflicting-outputs
+        orderDependents: true
+      packageFilters:
+        dependsOn: build_runner

@@ -1,0 +1,50 @@
+# Melos 7+ reads workspace configuration from the root pubspec.yaml.
+# This file mirrors that configuration so the assignment checklist and
+# older Melos tooling still have a single, obvious entrypoint.
+name: tyrios_workspace
+
+packages:
+  - app
+  - packages/**
+
+scripts:
+  analyze:
+    description: Analyze the workspace.
+    run: dart analyze --fatal-infos
+
+  format:
+    description: Check Dart formatting.
+    run: dart format --set-exit-if-changed .
+
+  test:
+    description: Run unit and widget tests in every package.
+    steps:
+      - test:dart
+      - test:flutter
+
+  test:dart:
+    private: true
+    exec:
+      command: dart test
+      failFast: true
+    packageFilters:
+      flutter: false
+      dirExists: test
+
+  test:flutter:
+    private: true
+    exec:
+      command: flutter test
+      concurrency: 1
+      failFast: true
+    packageFilters:
+      flutter: true
+      dirExists: test
+
+  gen:
+    description: Run build_runner in packages that declare it.
+    exec:
+      command: dart run build_runner build --delete-conflicting-outputs
+      orderDependents: true
+    packageFilters:
+      dependsOn: build_runner

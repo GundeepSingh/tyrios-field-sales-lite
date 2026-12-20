@@ -17,7 +17,9 @@ dependencies:
   core_storage:
   feature_auth:
   feature_leads:
+  dio: ^5.11.1
   flutter_bloc: ^9.1.2
+  flutter_secure_storage: ^11.2.0
   get_it: ^9.3.0
   injectable: ^3.0.0
 

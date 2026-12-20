@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:tyrios_lite/di/injection.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await configureDependencies();
   runApp(const TyriosApp());
 }
 

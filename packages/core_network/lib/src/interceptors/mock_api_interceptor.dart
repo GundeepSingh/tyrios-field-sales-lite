@@ -2,7 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../mock/mock_api.dart';
 
-/// Routes Dio traffic to the in-memory mock API.
+/// Short-circuits Dio and serves the in-memory mock backend.
 class MockApiInterceptor extends Interceptor {
   MockApiInterceptor(this._mockApi);
 
@@ -12,10 +12,10 @@ class MockApiInterceptor extends Interceptor {
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     final response = _mockApi.handle(
       method: options.method,
-      path: options.path,
+      path: options.uri.path,
       query: options.queryParameters,
       body: options.data,
-      authorization: options.headers['Authorization'] as String?,
+      authorization: _authorizationHeader(options),
     );
 
     final dioResponse = Response<dynamic>(
@@ -36,5 +36,14 @@ class MockApiInterceptor extends Interceptor {
     }
 
     handler.resolve(dioResponse);
+  }
+
+  String? _authorizationHeader(RequestOptions options) {
+    for (final entry in options.headers.entries) {
+      if (entry.key.toLowerCase() == 'authorization') {
+        return entry.value?.toString();
+      }
+    }
+    return null;
   }
 }

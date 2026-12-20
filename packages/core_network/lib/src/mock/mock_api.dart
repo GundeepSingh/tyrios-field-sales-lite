@@ -1,26 +1,34 @@
 import 'dart:convert';
 import 'dart:math';
 
-/// In-memory TYRIOS API used until a real backend exists.
+import 'mock_api_store.dart';
+import 'mock_jwt.dart';
+import 'mock_models.dart';
+
+/// In-memory TYRIOS API. Dio talks to this through [MockApiInterceptor].
 class MockApi {
   MockApi({
+    MockApiStore? store,
+    MockJwt? jwt,
     Random? random,
     DateTime Function()? clock,
     this.failureRate = 0.1,
     this.accessTokenTtl = const Duration(seconds: 60),
-  }) : _random = random ?? Random(),
-       _clock = clock ?? DateTime.now {
-    _seed();
-  }
+    this.pageSize = 20,
+  }) : _store = store ?? MockApiStore(),
+       _jwt = jwt ?? const MockJwt(),
+       _random = random ?? Random(),
+       _clock = clock ?? DateTime.now;
 
+  final MockApiStore _store;
+  final MockJwt _jwt;
   final Random _random;
   final DateTime Function() _clock;
   final double failureRate;
   final Duration accessTokenTtl;
+  final int pageSize;
 
-  final Map<String, _MockUser> _users = {};
-  final Map<String, _MockLead> _leads = {};
-  final Map<String, _MockSession> _refreshTokens = {};
+  MockApiStore get store => _store;
 
   MockResponse handle({
     required String method,
@@ -36,28 +44,27 @@ class MockApi {
       );
     }
 
-    final normalized = path.endsWith('/') && path.length > 1
-        ? path.substring(0, path.length - 1)
-        : path;
+    final normalizedPath = _normalizePath(path);
+    final verb = method.toUpperCase();
+    final payload = _asMap(body);
+    final params = query ?? const <String, dynamic>{};
 
-    if (method == 'POST' && normalized == '/auth/token') {
-      return _login(_asMap(body));
+    if (verb == 'POST' && normalizedPath == '/auth/token') {
+      return _login(payload);
     }
-    if (method == 'POST' && normalized == '/auth/refresh') {
-      return _refresh(_asMap(body));
+    if (verb == 'POST' && normalizedPath == '/auth/refresh') {
+      return _refresh(payload);
     }
-    if (method == 'GET' && normalized == '/leads') {
-      return _listLeads(authorization, query ?? const {});
+    if (verb == 'GET' && normalizedPath == '/leads') {
+      return _listLeads(authorization, params);
     }
-    if (method == 'POST' && normalized == '/leads') {
-      return _createLead(authorization, _asMap(body));
+    if (verb == 'POST' && normalizedPath == '/leads') {
+      return _createLead(authorization, payload);
     }
-    if (method == 'PATCH' && normalized.startsWith('/leads/')) {
-      return _updateLead(
-        authorization,
-        normalized.substring('/leads/'.length),
-        _asMap(body),
-      );
+
+    final leadId = _leadIdFromPath(normalizedPath);
+    if (verb == 'PATCH' && leadId != null) {
+      return _updateLead(authorization, leadId, payload);
     }
 
     return const MockResponse(statusCode: 404, body: {'message': 'Not found'});
@@ -66,7 +73,7 @@ class MockApi {
   MockResponse _login(Map<String, dynamic> body) {
     final email = body['email'] as String?;
     final password = body['password'] as String?;
-    final user = email == null ? null : _users[email];
+    final user = email == null ? null : _store.usersByEmail[email];
     if (user == null || user.password != password) {
       return const MockResponse(
         statusCode: 401,
@@ -78,32 +85,37 @@ class MockApi {
 
   MockResponse _refresh(Map<String, dynamic> body) {
     final refreshToken = body['refreshToken'] as String?;
-    final session = refreshToken == null ? null : _refreshTokens[refreshToken];
-    if (session == null) {
+    final user = refreshToken == null
+        ? null
+        : _store.refreshTokens[refreshToken];
+    if (user == null) {
       return const MockResponse(
         statusCode: 401,
         body: {'message': 'Invalid refresh token'},
       );
     }
-    _refreshTokens.remove(refreshToken);
-    return MockResponse(statusCode: 200, body: _issueTokens(session.user));
+
+    _store.refreshTokens.remove(refreshToken);
+    return MockResponse(statusCode: 200, body: _issueTokens(user));
   }
 
   MockResponse _listLeads(String? authorization, Map<String, dynamic> query) {
-    final user = _userFromAuth(authorization);
+    final user = _authenticate(authorization);
     if (user == null) {
-      return const MockResponse(
-        statusCode: 401,
-        body: {'message': 'Unauthorized'},
-      );
+      return _unauthorized;
     }
 
     final page = int.tryParse('${query['page'] ?? 1}') ?? 1;
-    final search = (query['q'] as String? ?? '').trim().toLowerCase();
-    const pageSize = 20;
+    if (page < 1) {
+      return const MockResponse(
+        statusCode: 400,
+        body: {'message': 'page must be >= 1'},
+      );
+    }
 
-    final leads = _leads.values.where((lead) {
-      if (user.role != 'manager' && lead.assignedTo != user.id) {
+    final search = (query['q'] as String? ?? '').trim().toLowerCase();
+    final visible = _store.leadsById.values.where((lead) {
+      if (!user.isManager && lead.assignedTo != user.id) {
         return false;
       }
       if (search.isEmpty) {
@@ -113,28 +125,25 @@ class MockApi {
     }).toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
     final start = (page - 1) * pageSize;
-    final slice = start >= leads.length
-        ? <_MockLead>[]
-        : leads.sublist(start, min(start + pageSize, leads.length));
+    final items = start >= visible.length
+        ? const <MockLead>[]
+        : visible.sublist(start, min(start + pageSize, visible.length));
 
     return MockResponse(
       statusCode: 200,
       body: {
-        'items': slice.map((lead) => lead.toJson()).toList(),
+        'items': items.map((lead) => lead.toJson()).toList(),
         'page': page,
         'pageSize': pageSize,
-        'total': leads.length,
+        'total': visible.length,
       },
     );
   }
 
   MockResponse _createLead(String? authorization, Map<String, dynamic> body) {
-    final user = _userFromAuth(authorization);
+    final user = _authenticate(authorization);
     if (user == null) {
-      return const MockResponse(
-        statusCode: 401,
-        body: {'message': 'Unauthorized'},
-      );
+      return _unauthorized;
     }
 
     final id = body['id'] as String?;
@@ -145,24 +154,29 @@ class MockApi {
       );
     }
 
-    final existing = _leads[id];
+    final existing = _store.leadsById[id];
     if (existing != null) {
       return MockResponse(statusCode: 200, body: existing.toJson());
     }
 
-    final lead = _MockLead(
+    final status = body['status'] as String? ?? 'new';
+    if (_isClosedStatus(status) && !user.isManager) {
+      return _forbiddenStatus;
+    }
+
+    final lead = MockLead(
       id: id,
       name: body['name'] as String? ?? '',
       company: body['company'] as String? ?? '',
       phone: body['phone'] as String? ?? '',
-      status: body['status'] as String? ?? 'new',
-      assignedTo: user.role == 'manager'
+      status: status,
+      assignedTo: user.isManager
           ? (body['assignedTo'] as String? ?? user.id)
           : user.id,
       version: 1,
       updatedAt: _clock().toUtc(),
     );
-    _leads[id] = lead;
+    _store.leadsById[id] = lead;
     return MockResponse(statusCode: 201, body: lead.toJson());
   }
 
@@ -171,22 +185,19 @@ class MockApi {
     String id,
     Map<String, dynamic> body,
   ) {
-    final user = _userFromAuth(authorization);
+    final user = _authenticate(authorization);
     if (user == null) {
-      return const MockResponse(
-        statusCode: 401,
-        body: {'message': 'Unauthorized'},
-      );
+      return _unauthorized;
     }
 
-    final existing = _leads[id];
+    final existing = _store.leadsById[id];
     if (existing == null) {
       return const MockResponse(
         statusCode: 404,
         body: {'message': 'Lead not found'},
       );
     }
-    if (user.role != 'manager' && existing.assignedTo != user.id) {
+    if (!user.isManager && existing.assignedTo != user.id) {
       return const MockResponse(
         statusCode: 403,
         body: {'message': 'Forbidden'},
@@ -194,15 +205,11 @@ class MockApi {
     }
 
     final nextStatus = body['status'] as String? ?? existing.status;
-    if ((nextStatus == 'won' || nextStatus == 'lost') &&
-        user.role != 'manager') {
-      return const MockResponse(
-        statusCode: 403,
-        body: {'message': 'Only managers can mark a lead Won or Lost'},
-      );
+    if (_isClosedStatus(nextStatus) && !user.isManager) {
+      return _forbiddenStatus;
     }
 
-    final version = body['version'] as int?;
+    final version = _asInt(body['version']);
     if (version == null || version != existing.version) {
       return MockResponse(
         statusCode: 409,
@@ -218,75 +225,63 @@ class MockApi {
       version: existing.version + 1,
       updatedAt: _clock().toUtc(),
     );
-    _leads[id] = updated;
+    _store.leadsById[id] = updated;
     return MockResponse(statusCode: 200, body: updated.toJson());
   }
 
-  Map<String, dynamic> _issueTokens(_MockUser user) {
+  Map<String, dynamic> _issueTokens(MockUser user) {
     final now = _clock().toUtc();
-    final accessToken = _encodeJwt({
+    final accessToken = _jwt.encode({
       'sub': user.id,
       'email': user.email,
       'role': user.role,
+      'iat': now.millisecondsSinceEpoch ~/ 1000,
+      'jti': '${now.microsecondsSinceEpoch}-${_random.nextInt(1 << 32)}',
       'exp': now.add(accessTokenTtl).millisecondsSinceEpoch ~/ 1000,
     });
-    final refreshToken = 'refresh-${user.id}-${now.microsecondsSinceEpoch}';
-    _refreshTokens[refreshToken] = _MockSession(user);
+    final refreshToken =
+        'refresh-${user.id}-${now.microsecondsSinceEpoch}-${_random.nextInt(1 << 32)}';
+    _store.refreshTokens[refreshToken] = user;
     return {'accessToken': accessToken, 'refreshToken': refreshToken};
   }
 
-  _MockUser? _userFromAuth(String? authorization) {
+  MockUser? _authenticate(String? authorization) {
     if (authorization == null || !authorization.startsWith('Bearer ')) {
       return null;
     }
-    final token = authorization.substring(7);
-    final payload = _decodeJwt(token);
+
+    final payload = _jwt.decode(authorization.substring(7));
     if (payload == null) {
       return null;
     }
-    final exp = payload['exp'] as int?;
-    if (exp == null || _clock().toUtc().millisecondsSinceEpoch ~/ 1000 >= exp) {
+
+    final exp = _asInt(payload['exp']);
+    final nowSeconds = _clock().toUtc().millisecondsSinceEpoch ~/ 1000;
+    if (exp == null || nowSeconds >= exp) {
       return null;
     }
+
     final email = payload['email'] as String?;
-    return email == null ? null : _users[email];
+    return email == null ? null : _store.usersByEmail[email];
   }
 
-  void _seed() {
-    _users['rep1@tyrios.test'] = const _MockUser(
-      id: 'rep-1',
-      email: 'rep1@tyrios.test',
-      password: 'Pass@123',
-      role: 'rep',
-    );
-    _users['rep2@tyrios.test'] = const _MockUser(
-      id: 'rep-2',
-      email: 'rep2@tyrios.test',
-      password: 'Pass@123',
-      role: 'rep',
-    );
-    _users['manager@tyrios.test'] = const _MockUser(
-      id: 'manager-1',
-      email: 'manager@tyrios.test',
-      password: 'Pass@123',
-      role: 'manager',
-    );
-
-    const statuses = ['new', 'contacted', 'qualified', 'won', 'lost'];
-    for (var i = 1; i <= 30; i++) {
-      final assignedTo = i.isOdd ? 'rep-1' : 'rep-2';
-      final id = 'lead-$i';
-      _leads[id] = _MockLead(
-        id: id,
-        name: 'Lead $i',
-        company: 'Company $i',
-        phone: '9876543${i.toString().padLeft(3, '0')}',
-        status: statuses[i % statuses.length],
-        assignedTo: assignedTo,
-        version: 1,
-        updatedAt: DateTime.utc(2026).add(Duration(hours: i)),
-      );
+  String _normalizePath(String path) {
+    var normalized = path;
+    if (normalized.startsWith('http://') || normalized.startsWith('https://')) {
+      normalized = Uri.parse(normalized).path;
     }
+    if (!normalized.startsWith('/')) {
+      normalized = '/$normalized';
+    }
+    if (normalized.length > 1 && normalized.endsWith('/')) {
+      normalized = normalized.substring(0, normalized.length - 1);
+    }
+    return normalized;
+  }
+
+  String? _leadIdFromPath(String path) {
+    final match = RegExp(r'^/leads/([^/]+)$').firstMatch(path);
+    return match?.group(1);
   }
 
   Map<String, dynamic> _asMap(Object? body) {
@@ -305,103 +300,28 @@ class MockApi {
     return <String, dynamic>{};
   }
 
-  String _encodeJwt(Map<String, Object> payload) {
-    String encode(Object value) =>
-        base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
-    return '${encode({'alg': 'none', 'typ': 'JWT'})}.${encode(payload)}.mock';
-  }
-
-  Map<String, dynamic>? _decodeJwt(String token) {
-    final parts = token.split('.');
-    if (parts.length != 3) {
-      return null;
+  int? _asInt(Object? value) {
+    if (value is int) {
+      return value;
     }
-    try {
-      final normalized = base64Url.normalize(parts[1]);
-      final decoded = jsonDecode(utf8.decode(base64Url.decode(normalized)));
-      return decoded is Map<String, dynamic> ? decoded : null;
-    } on FormatException {
-      return null;
+    if (value is num) {
+      return value.toInt();
     }
-  }
-}
-
-class MockResponse {
-  const MockResponse({required this.statusCode, required this.body});
-
-  final int statusCode;
-  final Map<String, dynamic> body;
-}
-
-class _MockUser {
-  const _MockUser({
-    required this.id,
-    required this.email,
-    required this.password,
-    required this.role,
-  });
-
-  final String id;
-  final String email;
-  final String password;
-  final String role;
-}
-
-class _MockSession {
-  const _MockSession(this.user);
-
-  final _MockUser user;
-}
-
-class _MockLead {
-  const _MockLead({
-    required this.id,
-    required this.name,
-    required this.company,
-    required this.phone,
-    required this.status,
-    required this.assignedTo,
-    required this.version,
-    required this.updatedAt,
-  });
-
-  final String id;
-  final String name;
-  final String company;
-  final String phone;
-  final String status;
-  final String assignedTo;
-  final int version;
-  final DateTime updatedAt;
-
-  _MockLead copyWith({
-    String? name,
-    String? company,
-    String? phone,
-    String? status,
-    int? version,
-    DateTime? updatedAt,
-  }) {
-    return _MockLead(
-      id: id,
-      name: name ?? this.name,
-      company: company ?? this.company,
-      phone: phone ?? this.phone,
-      status: status ?? this.status,
-      assignedTo: assignedTo,
-      version: version ?? this.version,
-      updatedAt: updatedAt ?? this.updatedAt,
-    );
+    if (value is String) {
+      return int.tryParse(value);
+    }
+    return null;
   }
 
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'name': name,
-    'company': company,
-    'phone': phone,
-    'status': status,
-    'assignedTo': assignedTo,
-    'version': version,
-    'updatedAt': updatedAt.toIso8601String(),
-  };
+  bool _isClosedStatus(String status) => status == 'won' || status == 'lost';
+
+  static const _unauthorized = MockResponse(
+    statusCode: 401,
+    body: {'message': 'Unauthorized'},
+  );
+
+  static const _forbiddenStatus = MockResponse(
+    statusCode: 403,
+    body: {'message': 'Only managers can mark a lead Won or Lost'},
+  );
 }

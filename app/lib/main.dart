@@ -59,13 +59,14 @@ class _TyriosAppState extends State<TyriosApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final config = sl<AppConfig>();
     return MultiBlocProvider(
       providers: [
         BlocProvider.value(value: _authBloc),
         BlocProvider.value(value: _connectivityCubit),
       ],
       child: MaterialApp(
-        title: sl<AppConfig>().appName,
+        title: config.appName,
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0F4C81)),
           useMaterial3: true,
@@ -92,7 +93,10 @@ class _TyriosAppState extends State<TyriosApp> with WidgetsBindingObserver {
             },
           );
         },
-        home: const AuthGate(authenticatedHome: AuthenticatedShell()),
+        home: AuthGate(
+          authenticatedHome: const AuthenticatedShell(),
+          loginTitle: config.loginTitle,
+        ),
       ),
     );
   }

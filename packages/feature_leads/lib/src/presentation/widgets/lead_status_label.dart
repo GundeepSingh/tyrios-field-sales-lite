@@ -22,3 +22,11 @@ List<LeadStatus> leadStatusOptions({
     if (isManager || current == LeadStatus.lost) LeadStatus.lost,
   ];
 }
+
+/// Reps can edit status until a lead is already Won or Lost.
+bool canEditLeadStatus({required bool isManager, LeadStatus? current}) {
+  if (isManager || current == null) {
+    return true;
+  }
+  return current != LeadStatus.won && current != LeadStatus.lost;
+}

@@ -1,3 +1,4 @@
+import 'package:core_common/core_common.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:core_sync/core_sync.dart';
 import 'package:get_it/get_it.dart';
@@ -34,10 +35,18 @@ void registerLeadsModule(GetIt sl) {
     )
     ..registerLazySingleton<LeadActorReader>(() => TokenLeadActorReader(sl()))
     ..registerLazySingleton<LeadRepository>(
-      () => LeadRepositoryImpl(localDataSource: sl(), actorReader: sl()),
+      () => LeadRepositoryImpl(
+        localDataSource: sl(),
+        actorReader: sl(),
+        logger: sl<AppLogger>(),
+      ),
     )
     ..registerLazySingleton<LeadSyncAdapter>(
-      () => LeadSyncAdapter(localDataSource: sl(), remoteDataSource: sl()),
+      () => LeadSyncAdapter(
+        localDataSource: sl(),
+        remoteDataSource: sl(),
+        logger: sl<AppLogger>(),
+      ),
     )
     ..registerLazySingleton<LeadOutbox>(() => LeadOutboxImpl(sl<SyncOutbox>()))
     ..registerLazySingleton<SyncScheduler>(
@@ -57,6 +66,7 @@ void registerLeadsModule(GetIt sl) {
         outbox: sl(),
         syncScheduler: sl(),
         actorReader: sl(),
+        logger: sl<AppLogger>(),
       ),
     )
     ..registerFactory<UpdateLeadUseCase>(
@@ -65,6 +75,7 @@ void registerLeadsModule(GetIt sl) {
         outbox: sl(),
         syncScheduler: sl(),
         actorReader: sl(),
+        logger: sl<AppLogger>(),
       ),
     )
     ..registerFactory<DeleteLeadUseCase>(
@@ -72,6 +83,7 @@ void registerLeadsModule(GetIt sl) {
         repository: sl(),
         outbox: sl(),
         syncScheduler: sl(),
+        logger: sl<AppLogger>(),
       ),
     )
     ..registerFactory<LeadListBloc>(

@@ -76,7 +76,13 @@ void main() {
     expect(
       () =>
           useCase(const UpdateLeadParams(id: 'lead-1', status: LeadStatus.won)),
-      throwsA(isA<LeadMutationException>()),
+      throwsA(
+        isA<LeadMutationException>().having(
+          (error) => error.message,
+          'message',
+          'Only managers are allowed to set status won/lost. Please login as a manager',
+        ),
+      ),
     );
     expect(repository.leads['lead-1']?.status, LeadStatus.newLead);
     expect(outbox.entries, isEmpty);

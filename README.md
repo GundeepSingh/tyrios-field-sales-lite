@@ -192,7 +192,7 @@ Two layers handle conflicts.
 - accepts the server lead when the server `updatedAt` is newer
 - retries the PATCH with the server `version` when the local `updatedAt` is newer or equal
 
-Role checks are separate from conflict policy. Only a manager can change a lead to Won or Lost. The repository reads the role from the stored JWT. Hiding those statuses in the form is presentation only. A sales rep can still edit other fields on a lead that is already Won or Lost. Sync pulls write through the local data source so a server-side Won/Lost value can land on a rep device.
+Role checks are separate from conflict policy. Only a manager can change a lead to Won or Lost. The repository reads the role from the stored JWT. Hiding those statuses in the form is presentation only. A sales rep can still edit other fields on a lead that is already Won or Lost, but the status field is disabled in that case. Sync pulls write through the local data source so a server-side Won/Lost value can land on a rep device.
 
 ## How to Run
 
@@ -215,12 +215,18 @@ flutter run --flavor prod
 
 `dev` is the default flavor. VS Code launch configs for both flavors live in `.vscode/launch.json`.
 
-| Flavor | App name | Android applicationId | iOS bundle id | API URL |
-| --- | --- | --- | --- | --- |
-| `dev` | TYRIOS Lite Dev | `com.tyrios.tyrios_lite.dev` | `com.tyrios.tyriosLite.dev` | `https://dev-api.tyrios.lite` |
-| `prod` | TYRIOS Field Sales Lite | `com.tyrios.tyrios_lite` | `com.tyrios.tyriosLite` | `https://api.tyrios.lite` |
+| Flavor | App name | Login title | Android applicationId | iOS bundle id | API URL |
+| --- | --- | --- | --- | --- | --- |
+| `dev` | TYRIOS Lite Dev | TYRIOS Dev Portal | `com.tyrios.tyrios_lite.dev` | `com.tyrios.tyriosLite.dev` | `https://dev-api.tyrios.lite` |
+| `prod` | TYRIOS Field Sales Lite | TYRIOS Field Sales | `com.tyrios.tyrios_lite` | `com.tyrios.tyriosLite` | `https://api.tyrios.lite` |
+
+The launcher name is `appName`. The login page uses `loginTitle`, which is different for each flavor.
+
+Save, edit, delete, and sync write structured logs under `tyrios.leads` and `tyrios.sync`. Filter those names in DevTools or `adb logcat` to follow a local write through the outbox, upload, conflict handling, and pull. Dio traffic stays under `tyrios.dio` in the dev flavor. Logs never include tokens or passwords.
 
 Both flavors currently use the in-app mock API, so the assignment app stays runnable without a hosted backend.
+
+The dev flavor prefills the login form with `rep1@tyrios.test` / `Pass@123`. Prod leaves both fields empty.
 
 Demo accounts, password `Pass@123`:
 

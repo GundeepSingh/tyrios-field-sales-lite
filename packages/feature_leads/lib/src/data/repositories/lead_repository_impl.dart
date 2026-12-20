@@ -1,3 +1,5 @@
+import 'package:core_common/core_common.dart';
+
 import '../../domain/entities/lead.dart';
 import '../../domain/lead_access_policy.dart';
 import '../../domain/lead_actor_reader.dart';
@@ -14,13 +16,16 @@ class LeadRepositoryImpl implements LeadRepository {
     required LeadLocalDataSource localDataSource,
     required LeadActorReader actorReader,
     LeadAccessPolicy accessPolicy = const LeadAccessPolicy(),
+    AppLogger logger = const AppLogger(),
   }) : _localDataSource = localDataSource,
        _actorReader = actorReader,
-       _accessPolicy = accessPolicy;
+       _accessPolicy = accessPolicy,
+       _logger = logger;
 
   final LeadLocalDataSource _localDataSource;
   final LeadActorReader _actorReader;
   final LeadAccessPolicy _accessPolicy;
+  final AppLogger _logger;
 
   @override
   Future<LeadPage> getLeads({required int page, String query = ''}) async {
@@ -50,6 +55,10 @@ class LeadRepositoryImpl implements LeadRepository {
   Future<void> saveLocal(Lead lead) async {
     final actor = await _actorReader.currentActor();
     if (actor == null) {
+      _logger.error(
+        AppLogger.leads,
+        'hive write denied id=${lead.id} reason=unauthenticated',
+      );
       throw const LeadMutationException('Sign in to change leads');
     }
 
@@ -61,16 +70,29 @@ class LeadRepositoryImpl implements LeadRepository {
       next: lead.status,
       isManager: actor.isManager,
     )) {
+      _logger.error(
+        AppLogger.leads,
+        'hive write denied id=${lead.id} status=${lead.status.name} '
+        'actor=${actor.userId} manager=${actor.isManager}',
+      );
       throw const LeadMutationException(
-        'Only managers can mark a lead Won or Lost',
+        'Only managers are allowed to set status won/lost. Please login as a manager',
       );
     }
 
     await _localDataSource.upsert(LeadModel.fromEntity(lead));
+    _logger.info(
+      AppLogger.leads,
+      'hive write ok id=${lead.id} version=${lead.version} '
+      'updatedAt=${lead.updatedAt.toUtc().toIso8601String()}',
+    );
   }
 
   @override
-  Future<void> deleteLocal(String id) => _localDataSource.delete(id);
+  Future<void> deleteLocal(String id) async {
+    await _localDataSource.delete(id);
+    _logger.info(AppLogger.leads, 'hive delete ok id=$id');
+  }
 
   List<LeadModel> _filter(List<LeadModel> leads, String query) {
     final search = query.trim().toLowerCase();

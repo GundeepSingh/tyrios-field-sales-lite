@@ -193,6 +193,33 @@ void main() {
     );
 
     expect(response.statusCode, 403);
+    expect(
+      response.body['message'],
+      'Only managers are allowed to set status won/lost. Please login as a manager',
+    );
+  });
+
+  test('lets a rep edit other fields on a lead that is already lost', () {
+    final existing = api.store.leadsById['lead-29']!;
+    expect(existing.status, 'lost');
+    expect(existing.assignedTo, 'rep-1');
+
+    final response = api.handle(
+      method: 'PATCH',
+      path: '/leads/lead-29',
+      authorization: bearer('rep1@tyrios.test'),
+      body: {
+        'version': existing.version,
+        'name': existing.name,
+        'company': existing.company,
+        'phone': '9876543022',
+        'status': 'lost',
+      },
+    );
+
+    expect(response.statusCode, 200);
+    expect(response.body['phone'], '9876543022');
+    expect(response.body['status'], 'lost');
   });
 
   test('returns 500 when the failure roll succeeds', () {

@@ -1,3 +1,4 @@
+import 'package:core_common/core_common.dart';
 import 'package:uuid/uuid.dart';
 
 import '../entities/lead.dart';
@@ -35,6 +36,7 @@ class CreateLeadUseCase {
     LeadAccessPolicy accessPolicy = const LeadAccessPolicy(),
     Uuid uuid = const Uuid(),
     DateTime Function()? clock,
+    AppLogger logger = const AppLogger(),
   }) : _repository = repository,
        _outbox = outbox,
        _syncScheduler = syncScheduler,
@@ -42,7 +44,8 @@ class CreateLeadUseCase {
        _validator = validator,
        _accessPolicy = accessPolicy,
        _uuid = uuid,
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? DateTime.now,
+       _logger = logger;
 
   final LeadRepository _repository;
   final LeadOutbox _outbox;
@@ -52,64 +55,87 @@ class CreateLeadUseCase {
   final LeadAccessPolicy _accessPolicy;
   final Uuid _uuid;
   final DateTime Function() _clock;
+  final AppLogger _logger;
 
   Future<Lead> call(CreateLeadParams params) async {
-    final validationError = _validator.validate(
-      name: params.name,
-      company: params.company,
-      phone: params.phone,
+    _logger.info(
+      AppLogger.leads,
+      'save start name=${params.name.trim()} status=${leadStatusValue(params.status)}',
     );
-    if (validationError != null) {
-      throw LeadMutationException(validationError);
-    }
-
-    final actor = await _actorReader.currentActor();
-    if (actor == null) {
-      throw const LeadMutationException('Sign in to change leads');
-    }
-    if (!_accessPolicy.canChangeStatus(
-      next: params.status,
-      isManager: actor.isManager,
-    )) {
-      throw const LeadMutationException(
-        'Only managers can mark a lead Won or Lost',
+    try {
+      final validationError = _validator.validate(
+        name: params.name,
+        company: params.company,
+        phone: params.phone,
       );
+      if (validationError != null) {
+        throw LeadMutationException(validationError);
+      }
+
+      final actor = await _actorReader.currentActor();
+      if (actor == null) {
+        throw const LeadMutationException('Sign in to change leads');
+      }
+      if (!_accessPolicy.canChangeStatus(
+        next: params.status,
+        isManager: actor.isManager,
+      )) {
+        throw const LeadMutationException(
+          'Only managers are allowed to set status won/lost. Please login as a manager',
+        );
+      }
+
+      final lead = Lead(
+        id: _uuid.v4(),
+        name: params.name.trim(),
+        company: params.company.trim(),
+        phone: params.phone.trim(),
+        status: params.status,
+        assignedTo: params.assignedTo,
+        version: 1,
+        updatedAt: _clock().toUtc(),
+      );
+
+      await _repository.saveLocal(lead);
+      _logger.info(
+        AppLogger.leads,
+        'save local ok id=${lead.id} status=${leadStatusValue(lead.status)} actor=${actor.userId}',
+      );
+      await _outbox.enqueue(
+        leadId: lead.id,
+        mutation: LeadMutation.create,
+        payload: leadPayload(lead),
+      );
+      _logger.info(AppLogger.leads, 'outbox enqueue create id=${lead.id}');
+      _syncScheduler.schedule();
+      _logger.info(AppLogger.leads, 'sync scheduled after save id=${lead.id}');
+      return lead;
+    } on Object catch (error, stackTrace) {
+      _logger.error(
+        AppLogger.leads,
+        'save failed name=${params.name.trim()}',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      rethrow;
     }
-
-    final lead = Lead(
-      id: _uuid.v4(),
-      name: params.name.trim(),
-      company: params.company.trim(),
-      phone: params.phone.trim(),
-      status: params.status,
-      assignedTo: params.assignedTo,
-      version: 1,
-      updatedAt: _clock().toUtc(),
-    );
-
-    await _repository.saveLocal(lead);
-    await _outbox.enqueue(
-      leadId: lead.id,
-      mutation: LeadMutation.create,
-      payload: leadPayload(lead),
-    );
-    _syncScheduler.schedule();
-    return lead;
   }
 }
+
+String leadStatusValue(LeadStatus status) => switch (status) {
+  LeadStatus.newLead => 'new',
+  LeadStatus.contacted => 'contacted',
+  LeadStatus.qualified => 'qualified',
+  LeadStatus.won => 'won',
+  LeadStatus.lost => 'lost',
+};
 
 Map<String, dynamic> leadPayload(Lead lead) => {
   'id': lead.id,
   'name': lead.name,
   'company': lead.company,
   'phone': lead.phone,
-  'status': switch (lead.status) {
-    LeadStatus.newLead => 'new',
-    LeadStatus.contacted => 'contacted',
-    LeadStatus.qualified => 'qualified',
-    LeadStatus.won => 'won',
-    LeadStatus.lost => 'lost',
-  },
+  'status': leadStatusValue(lead.status),
   'assignedTo': lead.assignedTo,
   'version': lead.version,
   'updatedAt': lead.updatedAt.toUtc().toIso8601String(),

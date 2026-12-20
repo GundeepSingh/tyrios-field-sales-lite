@@ -8,6 +8,7 @@ import '../../domain/entities/auth_session.dart';
 import '../../domain/usecases/login_usecase.dart';
 import '../../domain/usecases/logout_usecase.dart';
 import '../../domain/usecases/restore_session_usecase.dart';
+import 'login_form.dart';
 
 part 'auth_event.dart';
 part 'auth_state.dart';
@@ -18,11 +19,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     required LogoutUseCase logoutUseCase,
     required RestoreSessionUseCase restoreSessionUseCase,
     required SessionExpiryNotifier sessionExpiryNotifier,
+    LoginForm initialForm = const LoginForm(),
   }) : _loginUseCase = loginUseCase,
        _logoutUseCase = logoutUseCase,
        _restoreSessionUseCase = restoreSessionUseCase,
-       super(const AuthState.unknown()) {
+       super(AuthState.unknown(form: initialForm)) {
     on<AuthStarted>(_onStarted);
+    on<AuthEmailChanged>(_onEmailChanged);
+    on<AuthPasswordChanged>(_onPasswordChanged);
     on<AuthLoginSubmitted>(_onLoginSubmitted);
     on<AuthLogoutRequested>(_onLogoutRequested);
     on<AuthSessionExpired>(_onSessionExpired);
@@ -37,14 +41,35 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   late final StreamSubscription<void> _expirySubscription;
 
   Future<void> _onStarted(AuthStarted event, Emitter<AuthState> emit) async {
-    emit(const AuthState.restoring());
+    emit(AuthState.restoring(form: state.form));
     final result = await _restoreSessionUseCase(const NoParams());
     result.fold(
-      onFailure: (failure) => emit(AuthState.restoreFailure(failure.message)),
+      onFailure: (failure) =>
+          emit(AuthState.restoreFailure(failure.message, form: state.form)),
       onSuccess: (session) => emit(
         session == null
-            ? const AuthState.unauthenticated()
-            : AuthState.authenticated(session),
+            ? AuthState.unauthenticated(form: state.form)
+            : AuthState.authenticated(session, form: state.form),
+      ),
+    );
+  }
+
+  void _onEmailChanged(AuthEmailChanged event, Emitter<AuthState> emit) {
+    emit(
+      state.copyWith(
+        form: state.form.copyWith(email: event.email),
+        clearEmailError: true,
+        clearMessage: true,
+      ),
+    );
+  }
+
+  void _onPasswordChanged(AuthPasswordChanged event, Emitter<AuthState> emit) {
+    emit(
+      state.copyWith(
+        form: state.form.copyWith(password: event.password),
+        clearPasswordError: true,
+        clearMessage: true,
       ),
     );
   }
@@ -53,13 +78,30 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthLoginSubmitted event,
     Emitter<AuthState> emit,
   ) async {
-    emit(const AuthState.loading());
+    final email = state.form.email.trim();
+    final password = state.form.password;
+    final emailError = _validateEmail(email);
+    final passwordError = _validatePassword(password);
+    if (emailError != null || passwordError != null) {
+      emit(
+        AuthState.unauthenticated(
+          form: state.form,
+          emailError: emailError,
+          passwordError: passwordError,
+        ),
+      );
+      return;
+    }
+
+    emit(AuthState.loading(form: state.form));
     final result = await _loginUseCase(
-      LoginParams(email: event.email, password: event.password),
+      LoginParams(email: email, password: password),
     );
     result.fold(
-      onFailure: (failure) => emit(AuthState.failure(failure.message)),
-      onSuccess: (session) => emit(AuthState.authenticated(session)),
+      onFailure: (failure) =>
+          emit(AuthState.failure(failure.message, form: state.form)),
+      onSuccess: (session) =>
+          emit(AuthState.authenticated(session, form: state.form)),
     );
   }
 
@@ -79,17 +121,41 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
   Future<void> _logout(Emitter<AuthState> emit) async {
     final session = state.session;
+    final form = state.form;
     final result = await _logoutUseCase(const NoParams());
     result.fold(
       onFailure: (failure) {
         if (session != null) {
-          emit(AuthState.authenticated(session, message: failure.message));
+          emit(
+            AuthState.authenticated(
+              session,
+              message: failure.message,
+              form: form,
+            ),
+          );
           return;
         }
-        emit(AuthState.failure(failure.message));
+        emit(AuthState.failure(failure.message, form: form));
       },
-      onSuccess: (_) => emit(const AuthState.unauthenticated()),
+      onSuccess: (_) => emit(AuthState.unauthenticated(form: form)),
     );
+  }
+
+  String? _validateEmail(String email) {
+    if (email.isEmpty) {
+      return 'Email is required';
+    }
+    if (!email.contains('@')) {
+      return 'Enter a valid email';
+    }
+    return null;
+  }
+
+  String? _validatePassword(String password) {
+    if (password.isEmpty) {
+      return 'Password is required';
+    }
+    return null;
   }
 
   @override

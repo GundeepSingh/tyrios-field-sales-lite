@@ -5,9 +5,14 @@ import '../bloc/auth_bloc.dart';
 import 'login_page.dart';
 
 class AuthGate extends StatelessWidget {
-  const AuthGate({required this.authenticatedHome, super.key});
+  const AuthGate({
+    required this.authenticatedHome,
+    this.loginTitle = 'TYRIOS Field Sales',
+    super.key,
+  });
 
   final Widget authenticatedHome;
+  final String loginTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +28,7 @@ class AuthGate extends StatelessWidget {
           ),
           AuthStatus.loading ||
           AuthStatus.unauthenticated ||
-          AuthStatus.failure => const LoginPage(),
+          AuthStatus.failure => LoginPage(title: loginTitle),
         };
       },
     );

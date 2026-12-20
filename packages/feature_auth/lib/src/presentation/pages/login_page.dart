@@ -4,24 +4,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/auth_bloc.dart';
 import '../widgets/auth_text_field.dart';
 
-class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+class LoginPage extends StatelessWidget {
+  const LoginPage({this.title = 'TYRIOS Field Sales', super.key});
 
-  @override
-  State<LoginPage> createState() => _LoginPageState();
-}
-
-class _LoginPageState extends State<LoginPage> {
-  final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-
-  @override
-  void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
+  final String title;
 
   @override
   Widget build(BuildContext context) {
@@ -35,66 +21,83 @@ class _LoginPageState extends State<LoginPage> {
               child: BlocBuilder<AuthBloc, AuthState>(
                 builder: (context, state) {
                   final isLoading = state.status == AuthStatus.loading;
-                  return Form(
-                    key: _formKey,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'TYRIOS Field Sales Lite',
-                          style: Theme.of(context).textTheme.headlineSmall,
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Sign in to continue',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 32),
-                        AuthTextField(
-                          controller: _emailController,
-                          label: 'Email',
-                          keyboardType: TextInputType.emailAddress,
-                          textInputAction: TextInputAction.next,
-                          validator: _validateEmail,
-                        ),
+                  return Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Sign in to continue',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 32),
+                      AuthTextField(
+                        key: const ValueKey('login-email'),
+                        initialValue: state.form.email,
+                        label: 'Email',
+                        errorText: state.emailError,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        onChanged: (value) {
+                          context.read<AuthBloc>().add(AuthEmailChanged(value));
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      AuthTextField(
+                        key: const ValueKey('login-password'),
+                        initialValue: state.form.password,
+                        label: 'Password',
+                        errorText: state.passwordError,
+                        obscureText: true,
+                        textInputAction: TextInputAction.done,
+                        onChanged: (value) {
+                          context.read<AuthBloc>().add(
+                            AuthPasswordChanged(value),
+                          );
+                        },
+                        onSubmitted: (_) {
+                          context.read<AuthBloc>().add(
+                            const AuthLoginSubmitted(),
+                          );
+                        },
+                      ),
+                      if (state.status == AuthStatus.failure &&
+                          state.message != null) ...[
                         const SizedBox(height: 16),
-                        AuthTextField(
-                          controller: _passwordController,
-                          label: 'Password',
-                          obscureText: true,
-                          textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => _submit(),
-                          validator: _validatePassword,
-                        ),
-                        if (state.status == AuthStatus.failure &&
-                            state.message != null) ...[
-                          const SizedBox(height: 16),
-                          Text(
-                            state.message!,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                            textAlign: TextAlign.center,
+                        Text(
+                          state.message!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
                           ),
-                        ],
-                        const SizedBox(height: 24),
-                        FilledButton(
-                          onPressed: isLoading ? null : _submit,
-                          child: isLoading
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Text('Sign in'),
+                          textAlign: TextAlign.center,
                         ),
                       ],
-                    ),
+                      const SizedBox(height: 24),
+                      FilledButton(
+                        onPressed: isLoading
+                            ? null
+                            : () {
+                                context.read<AuthBloc>().add(
+                                  const AuthLoginSubmitted(),
+                                );
+                              },
+                        child: isLoading
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text('Sign in'),
+                      ),
+                    ],
                   );
                 },
               ),
@@ -103,35 +106,5 @@ class _LoginPageState extends State<LoginPage> {
         ),
       ),
     );
-  }
-
-  void _submit() {
-    if (!(_formKey.currentState?.validate() ?? false)) {
-      return;
-    }
-    context.read<AuthBloc>().add(
-      AuthLoginSubmitted(
-        email: _emailController.text,
-        password: _passwordController.text,
-      ),
-    );
-  }
-
-  String? _validateEmail(String? value) {
-    final email = value?.trim() ?? '';
-    if (email.isEmpty) {
-      return 'Email is required';
-    }
-    if (!email.contains('@')) {
-      return 'Enter a valid email';
-    }
-    return null;
-  }
-
-  String? _validatePassword(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Password is required';
-    }
-    return null;
   }
 }

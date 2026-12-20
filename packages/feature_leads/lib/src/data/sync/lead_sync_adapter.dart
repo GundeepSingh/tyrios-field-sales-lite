@@ -1,3 +1,4 @@
+import 'package:core_common/core_common.dart';
 import 'package:core_sync/core_sync.dart';
 
 import '../datasources/lead_local_datasource.dart';
@@ -9,11 +10,14 @@ class LeadSyncAdapter implements SyncEntityAdapter {
   const LeadSyncAdapter({
     required LeadLocalDataSource localDataSource,
     required LeadRemoteDataSource remoteDataSource,
+    AppLogger logger = const AppLogger(),
   }) : _localDataSource = localDataSource,
-       _remoteDataSource = remoteDataSource;
+       _remoteDataSource = remoteDataSource,
+       _logger = logger;
 
   final LeadLocalDataSource _localDataSource;
   final LeadRemoteDataSource _remoteDataSource;
+  final AppLogger _logger;
 
   @override
   String get entityType => 'lead';
@@ -80,10 +84,23 @@ class LeadSyncAdapter implements SyncEntityAdapter {
     LeadModel serverLead,
   ) async {
     final localUpdatedAt = updatedAtOf(localPayload);
+    final id = idOf(localPayload);
     if (serverLead.updatedAt.isAfter(localUpdatedAt)) {
+      _logger.info(
+        AppLogger.sync,
+        'conflict id=$id winner=server '
+        'local=${localUpdatedAt.toUtc().toIso8601String()} '
+        'server=${serverLead.updatedAt.toUtc().toIso8601String()}',
+      );
       return serverLead.toJson();
     }
 
+    _logger.info(
+      AppLogger.sync,
+      'conflict id=$id winner=local retryVersion=${serverLead.version} '
+      'local=${localUpdatedAt.toUtc().toIso8601String()} '
+      'server=${serverLead.updatedAt.toUtc().toIso8601String()}',
+    );
     final retryPayload = Map<String, dynamic>.from(localPayload)
       ..['version'] = serverLead.version;
     final updated = await _remoteDataSource.updateLead(retryPayload);

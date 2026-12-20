@@ -28,6 +28,7 @@ Future<void> configureDependencies({
   }
 
   sl.registerSingleton<AppConfig>(config);
+  sl.registerLazySingleton<AppLogger>(AppLogger.new);
   sl.registerLazySingleton<SessionExpiryNotifier>(SessionExpiryNotifier.new);
   await registerStorageModule(sl, hivePath: hivePath);
   registerNetworkModule(sl);

@@ -6,6 +6,7 @@ class AppConfig {
     required this.flavor,
     required this.baseUrl,
     this.appName = 'TYRIOS Field Sales Lite',
+    this.loginTitle = 'TYRIOS Field Sales',
     this.useMockApi = true,
   });
 
@@ -19,6 +20,7 @@ class AppConfig {
   static const dev = AppConfig(
     flavor: AppFlavor.dev,
     appName: 'TYRIOS Lite Dev',
+    loginTitle: 'TYRIOS Dev Portal',
     baseUrl: 'https://dev-api.tyrios.lite',
   );
 
@@ -29,8 +31,11 @@ class AppConfig {
 
   final AppFlavor flavor;
   final String appName;
+  final String loginTitle;
   final String baseUrl;
   final bool useMockApi;
+  final String mockEmail = 'rep1@tyrios.test';
+  final String mockPassword = 'Pass@123';
 
   bool get isDev => flavor == AppFlavor.dev;
 }

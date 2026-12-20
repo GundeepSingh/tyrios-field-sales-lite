@@ -208,7 +208,9 @@ class MockApi {
     }
 
     final nextStatus = body['status'] as String? ?? existing.status;
-    if (_isClosedStatus(nextStatus) && !user.isManager) {
+    if (_isClosedStatus(nextStatus) &&
+        nextStatus != existing.status &&
+        !user.isManager) {
       return _forbiddenStatus;
     }
 
@@ -346,6 +348,9 @@ class MockApi {
 
   static const _forbiddenStatus = MockResponse(
     statusCode: 403,
-    body: {'message': 'Only managers can mark a lead Won or Lost'},
+    body: {
+      'message':
+          'Only managers are allowed to set status won/lost. Please login as a manager',
+    },
   );
 }

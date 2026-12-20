@@ -1,3 +1,4 @@
+import 'package:core_common/core_common.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:get_it/get_it.dart';
 
@@ -25,9 +26,14 @@ void registerSyncModule(GetIt sl) {
         queueRepository: sl(),
         syncRecordRepository: sl(),
         connectivityMonitor: sl(),
+        logger: sl<AppLogger>(),
       ),
     )
     ..registerLazySingleton<SyncCoordinator>(
-      () => SyncCoordinator(syncService: sl(), connectivityMonitor: sl()),
+      () => SyncCoordinator(
+        syncService: sl(),
+        connectivityMonitor: sl(),
+        logger: sl<AppLogger>(),
+      ),
     );
 }

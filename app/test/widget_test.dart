@@ -47,7 +47,9 @@ void main() {
     await tester.pumpWidget(const TyriosApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('TYRIOS Field Sales Lite'), findsOneWidget);
+    expect(find.text('TYRIOS Dev Portal'), findsOneWidget);
+    expect(find.text('TYRIOS Lite Dev'), findsNothing);
+    expect(find.text('rep1@tyrios.test'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
     expect(find.text('Offline'), findsNothing);
   });

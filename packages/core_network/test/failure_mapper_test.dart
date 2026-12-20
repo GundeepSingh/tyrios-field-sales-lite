@@ -51,7 +51,7 @@ void main() {
       DioException(
         requestOptions: RequestOptions(path: '/leads'),
         error: const ForbiddenException(
-          'Only managers can mark a lead Won or Lost',
+          'Only managers are allowed to set status won/lost. Please login as a manager',
         ),
       ),
     );

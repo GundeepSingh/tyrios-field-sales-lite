@@ -21,6 +21,15 @@ class MockUser {
   bool get isManager => role == 'manager';
 }
 
+class MockRefreshGrant {
+  const MockRefreshGrant({required this.user, required this.expiresAt});
+
+  final MockUser user;
+  final DateTime expiresAt;
+
+  bool isExpired(DateTime now) => !now.toUtc().isBefore(expiresAt.toUtc());
+}
+
 class MockLead {
   const MockLead({
     required this.id,

@@ -9,7 +9,7 @@ class MockApiStore {
 
   final Map<String, MockUser> usersByEmail = {};
   final Map<String, MockLead> leadsById = {};
-  final Map<String, MockUser> refreshTokens = {};
+  final Map<String, MockRefreshGrant> refreshTokens = {};
 
   void reset() {
     usersByEmail

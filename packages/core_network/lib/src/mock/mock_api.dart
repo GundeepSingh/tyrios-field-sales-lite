@@ -14,6 +14,7 @@ class MockApi {
     DateTime Function()? clock,
     this.failureRate = 0.1,
     this.accessTokenTtl = const Duration(seconds: 60),
+    this.refreshTokenTtl = const Duration(minutes: 3),
     this.pageSize = 20,
   }) : _store = store ?? MockApiStore(),
        _jwt = jwt ?? const MockJwt(),
@@ -26,6 +27,7 @@ class MockApi {
   final DateTime Function() _clock;
   final double failureRate;
   final Duration accessTokenTtl;
+  final Duration refreshTokenTtl;
   final int pageSize;
 
   MockApiStore get store => _store;
@@ -88,10 +90,13 @@ class MockApi {
 
   MockResponse _refresh(Map<String, dynamic> body) {
     final refreshToken = body['refreshToken'] as String?;
-    final user = refreshToken == null
+    final grant = refreshToken == null
         ? null
         : _store.refreshTokens[refreshToken];
-    if (user == null) {
+    if (grant == null || grant.isExpired(_clock())) {
+      if (refreshToken != null) {
+        _store.refreshTokens.remove(refreshToken);
+      }
       return const MockResponse(
         statusCode: 401,
         body: {'message': 'Invalid refresh token'},
@@ -99,7 +104,7 @@ class MockApi {
     }
 
     _store.refreshTokens.remove(refreshToken);
-    return MockResponse(statusCode: 200, body: _issueTokens(user));
+    return MockResponse(statusCode: 200, body: _issueTokens(grant.user));
   }
 
   MockResponse _listLeads(String? authorization, Map<String, dynamic> query) {
@@ -267,7 +272,10 @@ class MockApi {
     });
     final refreshToken =
         'refresh-${user.id}-${now.microsecondsSinceEpoch}-${_random.nextInt(1 << 32)}';
-    _store.refreshTokens[refreshToken] = user;
+    _store.refreshTokens[refreshToken] = MockRefreshGrant(
+      user: user,
+      expiresAt: now.add(refreshTokenTtl),
+    );
     return {'accessToken': accessToken, 'refreshToken': refreshToken};
   }
 

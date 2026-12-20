@@ -179,7 +179,7 @@ Session restore:
 2. If the access token is expired, refresh once.
 3. An auth failure during restore clears the session and shows login.
 
-Mock access tokens expire after 60 seconds, so refresh is easy to observe during a demo.
+Mock access tokens expire after 60 seconds. Mock refresh tokens expire after 3 minutes. A successful refresh rotates both tokens and starts a new 3-minute refresh window. After the refresh token expires, the next protected request fails refresh and returns to login.
 
 ## Conflict Resolution
 

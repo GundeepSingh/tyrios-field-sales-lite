@@ -80,6 +80,38 @@ void main() {
     expect(reused.statusCode, 401);
   });
 
+  test('refreshes after the access token expires and before refresh TTL', () {
+    final tokens = login('rep1@tyrios.test');
+    now = now.add(const Duration(seconds: 60));
+
+    final refreshed = api.handle(
+      method: 'POST',
+      path: '/auth/refresh',
+      body: {'refreshToken': tokens['refreshToken']},
+    );
+
+    expect(refreshed.statusCode, 200);
+    expect(refreshed.body['refreshToken'], isNot(tokens['refreshToken']));
+  });
+
+  test('rejects expired refresh tokens after 3 minutes', () {
+    final tokens = login('rep1@tyrios.test');
+    now = now.add(const Duration(minutes: 3));
+
+    final refreshed = api.handle(
+      method: 'POST',
+      path: '/auth/refresh',
+      body: {'refreshToken': tokens['refreshToken']},
+    );
+
+    expect(refreshed.statusCode, 401);
+    expect(refreshed.body['message'], 'Invalid refresh token');
+    expect(
+      api.store.refreshTokens.containsKey(tokens['refreshToken']),
+      isFalse,
+    );
+  });
+
   test('filters leads by role and paginates 20 per page', () {
     final repPage = api.handle(
       method: 'GET',

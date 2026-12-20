@@ -146,6 +146,40 @@ void main() {
     expect(mockApi.store.refreshTokens, hasLength(1));
   });
 
+  test('logs out when the refresh token expires', () async {
+    var now = DateTime.utc(2026, 1, 1, 12);
+    dio = createDio(
+      config: const AppConfig(
+        flavor: AppFlavor.dev,
+        baseUrl: 'https://mock.tyrios.local',
+      ),
+      mockApi: MockApi(random: Random(1), failureRate: 0, clock: () => now),
+      tokenStore: tokenStore,
+      sessionExpiryNotifier: sessionExpiryNotifier,
+      dioConfig: const DioConfig(retryDelay: Duration.zero),
+    );
+
+    final login = await dio.post<Map<String, dynamic>>(
+      '/auth/token',
+      data: {'email': 'rep1@tyrios.test', 'password': 'Pass@123'},
+    );
+    await tokenStore.saveTokens(
+      accessToken: login.data!['accessToken'] as String,
+      refreshToken: login.data!['refreshToken'] as String,
+    );
+
+    final expired = expectLater(sessionExpiryNotifier.onExpired, emits(null));
+    now = now.add(const Duration(minutes: 3));
+
+    await expectLater(
+      dio.get<Map<String, dynamic>>('/leads'),
+      throwsA(isA<DioException>()),
+    );
+    await expired;
+    expect(tokenStore.accessToken, isNull);
+    expect(tokenStore.refreshToken, isNull);
+  });
+
   test('logs out when refresh fails', () async {
     var now = DateTime.utc(2026, 1, 1, 12);
     dio = createDio(

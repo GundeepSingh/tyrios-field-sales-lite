@@ -114,10 +114,10 @@ Reads always come from Hive. The list, search, and pagination never wait on the 
 
 Write path:
 
-1. The use case validates input and reads the signed-in actor from the JWT.
+1. The use case validates input and reads the signed-in actor from the stored JWT. An expired access token still counts as signed in for this local write.
 2. The repository writes the lead to Hive. The UI updates from the Hive watch stream.
 3. The outbox stores a `SyncEntry` with a client UUID, operation, payload, and timestamp.
-4. `SyncService.sync()` runs in the background.
+4. `SyncService.sync()` runs in the background. If the access token has expired, Dio refreshes it during upload.
 
 Sync path:
 
@@ -179,7 +179,15 @@ Session restore:
 2. If the access token is expired, refresh once.
 3. An auth failure during restore clears the session and shows login.
 
-Mock access tokens expire after 60 seconds. Mock refresh tokens expire after 3 minutes. A successful refresh rotates both tokens and starts a new 3-minute refresh window. After the refresh token expires, the next protected request fails refresh and returns to login.
+Mock token lifetimes:
+
+- Access tokens expire after 60 seconds.
+- Refresh tokens expire after 3 minutes. The mock API stores each refresh token with an `expiresAt` timestamp and rejects it after that time.
+- A successful refresh rotates both tokens and starts a new 3-minute refresh window.
+- Access-token expiry does not sign the user out. The next protected request returns 401, Dio refreshes, and the original call is retried.
+- Refresh-token expiry does sign the user out. The next protected request fails refresh, tokens and Hive are cleared, and `AuthGate` shows login.
+
+To observe refresh, sign in, wait a little over 60 seconds, then pull to refresh or save a lead. Stay in the same app process. To observe auto logout, wait a little over 3 minutes without syncing, then pull to refresh. A successful refresh in that window resets the 3-minute clock.
 
 ## Conflict Resolution
 
@@ -256,7 +264,7 @@ Demo accounts, password `Pass@123`:
 - `rep2@tyrios.test` — sales rep
 - `manager@tyrios.test` — manager
 
-The mock API seeds 30 leads, paginates at 20, injects a 10% transient 500 rate, and enforces manager-only Won/Lost on the server as well as in the repository.
+The mock API seeds 30 leads, paginates at 20, injects a 10% transient 500 rate, expires access tokens after 60 seconds, expires refresh tokens after 3 minutes, and enforces manager-only Won/Lost on the server as well as in the repository.
 
 To exercise offline mode, sign in, disable the network, create or edit a lead, then restore the network. The banner clears and the outbox uploads.
 
@@ -273,7 +281,7 @@ dart run melos test
 Coverage includes:
 
 - auth repository, login use case, AuthBloc, login page, auth gate
-- Dio client, auth interceptor, retry interceptor, error mapping, mock API
+- Dio client, auth interceptor, retry interceptor, error mapping, mock API, access-token and refresh-token expiry
 - Hive lead cache, sync queue, sync metadata, and SyncEntry persistence
 - generic `SyncService`, queue flattening, LastWriteWin, retry policy, coordinator
 - lead list Bloc and page, create/update/delete use cases, repository RBAC
@@ -285,24 +293,13 @@ GitHub Actions runs the same analyze, format, and test commands on pushes to `ma
 
 - **Hive over Drift.** Hive keeps the local cache and outbox simple for this assignment. Query power is weaker than SQLite, so list filtering and pagination happen in memory after reading the box.
 - **`hive_ce` instead of `hive`.** The original Hive package does not support Dart 3.
-- **In-app mock API.** The assignment can be reviewed without a server. Random 500s and short-lived JWTs exercise retry and refresh. Process death also resets mock server state.
+- **In-app mock API.** The assignment can be reviewed without a server. Random 500s, 60-second access tokens, and 3-minute refresh tokens exercise retry, refresh, and auto logout. Process death also resets mock server state.
 - **LastWriteWin on `updatedAt`.** The rule is small and explainable. Concurrent edits on two devices can lose a field-level change.
 - **Client UUIDs.** Offline creates keep a stable id through upload. The server must accept client ids.
 - **Local pagination.** The list pages Hive after a full pull. That keeps offline search consistent. A large production dataset would need server paging plus a local window.
 - **In-process background timer.** Sync continues while the app is alive. OS background execution is left for a real backend.
 - **Mock API on both flavors.** Flavor wiring is real: name, ids, and base URL change. Network still short-circuits to the mock so reviewers can run `prod` immediately.
 - **Optimistic local writes.** The UI is instant. A later 403 or 409 is resolved during sync rather than by rolling the form back in place.
-
-## Future Improvements
-
-- Point `prod` at a real API and keep the mock adapter for `dev` and tests.
-- Add WorkManager / BGTaskScheduler so the outbox uploads after the process is killed.
-- Move list queries to Drift or SQLite when the local dataset grows.
-- Show a conflict review screen when LastWriteWin drops a pending edit.
-- Encrypt Hive boxes and add certificate pinning for a production API.
-- Add integration tests for login → offline edit → reconnect → sync.
-- Page from the server when online, and keep Hive as the offline window.
-- Record sync metrics: queue depth, last success, last failure.
 
 ## AI Usage
 
@@ -319,7 +316,7 @@ Implemented assignment scope:
 - F3: offline create, edit, and delete with immediate UI and later sync
 - F4: sales rep vs manager; only managers can mark Won or Lost, enforced in the repository and mock API
 
-Also included: JWT refresh with a single-flight queue, connectivity banner, retry with backoff, flavors, GitHub Actions, and the extra sync/storage tests.
+Also included: JWT refresh with a single-flight queue, mock refresh-token expiry with auto logout, connectivity banner, retry with backoff, flavors, GitHub Actions, and the extra sync/storage tests.
 
 Git:
 

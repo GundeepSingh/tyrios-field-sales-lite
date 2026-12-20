@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:core_sync/core_sync.dart';
 import 'package:feature_auth/feature_auth.dart';
+import 'package:feature_leads/feature_leads.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tyrios_lite/authenticated_shell.dart';
@@ -20,25 +21,35 @@ class TyriosApp extends StatefulWidget {
   State<TyriosApp> createState() => _TyriosAppState();
 }
 
-class _TyriosAppState extends State<TyriosApp> {
+class _TyriosAppState extends State<TyriosApp> with WidgetsBindingObserver {
   late final AuthBloc _authBloc;
   late final SyncCoordinator _syncCoordinator;
+  late final ConnectivityCubit _connectivityCubit;
   StreamSubscription<AuthState>? _authSubscription;
+  bool _wasAuthenticated = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _authBloc = sl<AuthBloc>()..add(const AuthStarted());
-    _syncCoordinator = sl<SyncCoordinator>()..start();
-    _authSubscription = _authBloc.stream.listen((state) {
-      if (state.isAuthenticated) {
-        _syncCoordinator.onAuthenticated();
-      }
-    });
+    _syncCoordinator = sl<SyncCoordinator>();
+    _connectivityCubit = sl<ConnectivityCubit>();
+    unawaited(_syncCoordinator.start());
+    unawaited(_connectivityCubit.start());
+    _authSubscription = _authBloc.stream.listen(_onAuthState);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _syncCoordinator.onAppResumed();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_authSubscription?.cancel());
     unawaited(_authBloc.close());
     super.dispose();
@@ -46,16 +57,51 @@ class _TyriosAppState extends State<TyriosApp> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider.value(
-      value: _authBloc,
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider.value(value: _authBloc),
+        BlocProvider.value(value: _connectivityCubit),
+      ],
       child: MaterialApp(
         title: 'TYRIOS Field Sales Lite',
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0F4C81)),
           useMaterial3: true,
         ),
+        builder: (context, child) {
+          return BlocBuilder<ConnectivityCubit, bool>(
+            builder: (context, online) {
+              final content = child ?? const SizedBox.shrink();
+              if (online) {
+                return content;
+              }
+              return Column(
+                children: [
+                  const SafeArea(bottom: false, child: OfflineBanner()),
+                  Expanded(
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeTop: true,
+                      child: content,
+                    ),
+                  ),
+                ],
+              );
+            },
+          );
+        },
         home: const AuthGate(authenticatedHome: AuthenticatedShell()),
       ),
     );
+  }
+
+  void _onAuthState(AuthState state) {
+    if (state.isAuthenticated && !_wasAuthenticated) {
+      _syncCoordinator.onAuthenticated();
+    }
+    if (!state.isAuthenticated) {
+      _syncCoordinator.onUnauthenticated();
+    }
+    _wasAuthenticated = state.isAuthenticated;
   }
 }

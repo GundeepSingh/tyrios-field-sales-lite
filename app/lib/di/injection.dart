@@ -21,6 +21,9 @@ Future<void> configureDependencies({
     if (sl.isRegistered<SyncCoordinator>()) {
       await sl<SyncCoordinator>().dispose();
     }
+    if (sl.isRegistered<ConnectivityCubit>()) {
+      await sl<ConnectivityCubit>().close();
+    }
     if (sl.isRegistered<SessionExpiryNotifier>()) {
       await sl<SessionExpiryNotifier>().dispose();
     }
@@ -35,6 +38,10 @@ Future<void> configureDependencies({
   if (connectivityMonitor != null) {
     sl.unregister<ConnectivityMonitor>();
     sl.registerSingleton<ConnectivityMonitor>(connectivityMonitor);
+    sl.unregister<ConnectivityCubit>();
+    sl.registerLazySingleton<ConnectivityCubit>(
+      () => ConnectivityCubit(connectivityMonitor),
+    );
   }
   registerAuthModule(sl);
   registerLeadsModule(sl);

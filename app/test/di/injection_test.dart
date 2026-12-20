@@ -63,6 +63,7 @@ void main() {
     expect(sl<SyncRecordRepository>(), same(sl<SyncRecordRepository>()));
     expect(sl<SyncService>(), same(sl<SyncService>()));
     expect(sl<SyncCoordinator>(), same(sl<SyncCoordinator>()));
+    expect(sl<ConnectivityCubit>(), same(sl<ConnectivityCubit>()));
   });
 
   test('registers blocs as factories', () {

@@ -16,7 +16,6 @@ dependencies:
   core_network:
   core_storage:
   core_sync:
-  connectivity_plus: ^7.3.2
   dio: ^5.11.1
   equatable: ^3.0.0
   flutter_bloc: ^9.1.2

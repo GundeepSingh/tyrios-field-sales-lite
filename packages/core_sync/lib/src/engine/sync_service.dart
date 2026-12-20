@@ -6,6 +6,7 @@ import '../connectivity/connectivity_monitor.dart';
 import '../models/sync_operation.dart';
 import 'conflict_resolver.dart';
 import 'queue_flattener.dart';
+import 'retry_policy.dart';
 import 'sync_outcome.dart';
 import 'sync_registry.dart';
 
@@ -18,14 +19,15 @@ class SyncService {
     required ConnectivityMonitor connectivityMonitor,
     QueueFlattener flattener = const QueueFlattener(),
     ConflictResolver conflictResolver = const ConflictResolver(),
+    RetryPolicy retryPolicy = const RetryPolicy(),
     DateTime Function()? clock,
-    this.retryDelay = const Duration(milliseconds: 400),
   }) : _registry = registry,
        _queueRepository = queueRepository,
        _syncRecordRepository = syncRecordRepository,
        _connectivityMonitor = connectivityMonitor,
        _flattener = flattener,
        _conflictResolver = conflictResolver,
+       _retryPolicy = retryPolicy,
        _clock = clock ?? DateTime.now;
 
   final SyncRegistry _registry;
@@ -34,13 +36,15 @@ class SyncService {
   final ConnectivityMonitor _connectivityMonitor;
   final QueueFlattener _flattener;
   final ConflictResolver _conflictResolver;
+  final RetryPolicy _retryPolicy;
   final DateTime Function() _clock;
-  final Duration retryDelay;
 
   Future<SyncOutcome>? _inFlight;
   Timer? _retryTimer;
+  int _retryAttempt = 0;
 
   Future<SyncOutcome> sync() {
+    _retryTimer?.cancel();
     return _inFlight ??= _run().whenComplete(() {
       _inFlight = null;
     });
@@ -48,13 +52,21 @@ class SyncService {
 
   void scheduleRetry() {
     _retryTimer?.cancel();
-    _retryTimer = Timer(retryDelay, () {
+    _retryAttempt += 1;
+    final delay = _retryPolicy.delayForAttempt(_retryAttempt);
+    _retryTimer = Timer(delay, () {
       unawaited(sync());
     });
   }
 
-  Future<void> dispose() async {
+  void cancelRetry() {
     _retryTimer?.cancel();
+    _retryTimer = null;
+    _retryAttempt = 0;
+  }
+
+  Future<void> dispose() async {
+    cancelRetry();
   }
 
   Future<SyncOutcome> _run() async {
@@ -79,6 +91,8 @@ class SyncService {
       scheduleRetry();
       return SyncOutcome.failure;
     }
+
+    _retryAttempt = 0;
     return SyncOutcome.success;
   }
 

@@ -21,7 +21,10 @@ void main() {
       syncRecordRepository: records,
       connectivityMonitor: connectivity,
       clock: () => DateTime.utc(2026, 4),
-      retryDelay: Duration.zero,
+      retryPolicy: const RetryPolicy(
+        initialDelay: Duration.zero,
+        maxDelay: Duration.zero,
+      ),
     );
   });
 
@@ -118,6 +121,34 @@ void main() {
       expect(await queue.getAll(), isNotEmpty);
     },
   );
+
+  test('retries a failed upload after backoff', () async {
+    adapter.local['lead-1'] = _lead(
+      id: 'lead-1',
+      name: 'Local',
+      updatedAt: DateTime.utc(2026, 4, 3),
+    );
+    adapter.failUpdates = true;
+    await queue.enqueue(
+      SyncEntry(
+        id: 'op-1',
+        entityType: 'lead',
+        entityId: 'lead-1',
+        operation: 'update',
+        payload: adapter.local['lead-1']!,
+        createdAt: DateTime.utc(2026, 4, 3),
+      ),
+    );
+
+    await service.sync();
+    expect(await queue.getAll(), isNotEmpty);
+
+    adapter.failUpdates = false;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(adapter.calls.where((call) => call == 'update').length, 2);
+    expect(await queue.getAll(), isEmpty);
+  });
 }
 
 Map<String, dynamic> _lead({

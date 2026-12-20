@@ -16,10 +16,13 @@ class ConnectivityPlusMonitor implements ConnectivityMonitor {
 
   @override
   Stream<bool> get onStatusChanged {
-    return _connectivity.onConnectivityChanged.map(_isOnline);
+    return _connectivity.onConnectivityChanged.map(_isOnline).distinct();
   }
 
   bool _isOnline(List<ConnectivityResult> results) {
+    if (results.isEmpty) {
+      return false;
+    }
     return results.any((result) => result != ConnectivityResult.none);
   }
 }

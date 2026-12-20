@@ -28,6 +28,9 @@ void main() {
     if (sl.isRegistered<SyncCoordinator>()) {
       await sl<SyncCoordinator>().dispose();
     }
+    if (sl.isRegistered<ConnectivityCubit>()) {
+      await sl<ConnectivityCubit>().close();
+    }
     if (sl.isRegistered<HiveStorage>()) {
       await sl<HiveStorage>().dispose();
     }
@@ -46,5 +49,6 @@ void main() {
 
     expect(find.text('TYRIOS Field Sales Lite'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Offline'), findsNothing);
   });
 }

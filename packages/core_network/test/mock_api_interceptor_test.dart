@@ -15,6 +15,7 @@ void main() {
         baseUrl: 'https://mock.tyrios.local',
       ),
       mockApi: MockApi(random: Random(1), failureRate: 0),
+      dioConfig: const DioConfig(retryDelay: Duration.zero),
     );
   });
 
@@ -41,11 +42,13 @@ void main() {
     expect(
       () => dio.get<Map<String, dynamic>>('/leads'),
       throwsA(
-        isA<DioException>().having(
-          (error) => error.response?.statusCode,
-          'statusCode',
-          401,
-        ),
+        isA<DioException>()
+            .having((error) => error.response?.statusCode, 'statusCode', 401)
+            .having(
+              (error) => error.error,
+              'error',
+              isA<UnauthorizedException>(),
+            ),
       ),
     );
   });

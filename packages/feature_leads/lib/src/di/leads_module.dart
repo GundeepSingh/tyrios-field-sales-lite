@@ -16,11 +16,7 @@ void registerLeadsModule(GetIt sl) {
       () => LeadLocalDataSource(sl()),
     )
     ..registerLazySingleton<LeadRepository>(
-      () => LeadRepositoryImpl(
-        remoteDataSource: sl(),
-        localDataSource: sl(),
-        tokenStore: sl(),
-      ),
+      () => LeadRepositoryImpl(remoteDataSource: sl(), localDataSource: sl()),
     )
     ..registerFactory<GetLeadsUseCase>(() => GetLeadsUseCase(sl()))
     ..registerFactory<LeadListBloc>(() => LeadListBloc(getLeadsUseCase: sl()));

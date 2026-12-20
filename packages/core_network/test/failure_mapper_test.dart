@@ -45,4 +45,17 @@ void main() {
 
     expect(failure, isA<NetworkFailure>());
   });
+
+  test('maps ApiException instances already attached to DioException', () {
+    final failure = mapDioException(
+      DioException(
+        requestOptions: RequestOptions(path: '/leads'),
+        error: const ForbiddenException(
+          'Only managers can mark a lead Won or Lost',
+        ),
+      ),
+    );
+
+    expect(failure, isA<PermissionFailure>());
+  });
 }

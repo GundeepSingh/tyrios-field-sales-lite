@@ -10,16 +10,10 @@ class LeadRemoteDataSource {
   Future<List<LeadModel>> getLeads({
     required int page,
     String query = '',
-    String? accessToken,
   }) async {
     final response = await _dio.get<Map<String, dynamic>>(
       '/leads',
       queryParameters: {'page': page, 'q': query},
-      options: Options(
-        headers: {
-          if (accessToken != null) 'Authorization': 'Bearer $accessToken',
-        },
-      ),
     );
     final items = response.data?['items'] as List<dynamic>? ?? const [];
     return items

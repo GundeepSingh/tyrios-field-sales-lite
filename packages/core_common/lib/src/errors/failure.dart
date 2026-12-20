@@ -9,6 +9,10 @@ final class NetworkFailure extends Failure {
   const NetworkFailure([super.message = 'Network unavailable']);
 }
 
+final class TimeoutFailure extends Failure {
+  const TimeoutFailure([super.message = 'The request timed out']);
+}
+
 final class ServerFailure extends Failure {
   const ServerFailure([super.message = 'Server error']);
 }

@@ -25,12 +25,14 @@ class MockApiInterceptor extends Interceptor {
     );
 
     if (response.statusCode >= 400) {
+      // `true` keeps later error interceptors in the chain: auth, retry, mapping.
       handler.reject(
         DioException(
           requestOptions: options,
           response: dioResponse,
           type: DioExceptionType.badResponse,
         ),
+        true,
       );
       return;
     }

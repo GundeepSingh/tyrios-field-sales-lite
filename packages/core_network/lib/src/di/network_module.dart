@@ -9,6 +9,10 @@ void registerNetworkModule(GetIt sl) {
   sl
     ..registerLazySingleton<MockApi>(MockApi.new)
     ..registerLazySingleton<Dio>(
-      () => createDio(config: sl<AppConfig>(), mockApi: sl<MockApi>()),
+      () => createDio(
+        config: sl<AppConfig>(),
+        mockApi: sl<MockApi>(),
+        tokenStore: sl<TokenStore>(),
+      ),
     );
 }

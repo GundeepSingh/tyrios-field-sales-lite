@@ -35,6 +35,8 @@ class AuthRepositoryImpl implements AuthRepository {
       return Success(session);
     } on DioException catch (error) {
       return FailureResult(mapDioException(error));
+    } on ApiException catch (error) {
+      return FailureResult(mapApiException(error));
     } on Exception {
       return const FailureResult(AuthFailure('Unable to sign in'));
     }
@@ -64,12 +66,9 @@ class AuthRepositoryImpl implements AuthRepository {
       final session = await _persist(payload);
       return Success(session);
     } on DioException catch (error) {
-      final failure = mapDioException(error);
-      if (failure is AuthFailure) {
-        await _clearLocalSession();
-        return const Success(null);
-      }
-      return FailureResult(failure);
+      return _restoreFailure(mapDioException(error));
+    } on ApiException catch (error) {
+      return _restoreFailure(mapApiException(error));
     } on Exception {
       return const FailureResult(CacheFailure('Unable to restore session'));
     }
@@ -100,6 +99,14 @@ class AuthRepositoryImpl implements AuthRepository {
       accessToken: accessToken,
       refreshToken: refreshToken,
     ).toEntity();
+  }
+
+  Future<Result<AuthSession?>> _restoreFailure(Failure failure) async {
+    if (failure is AuthFailure) {
+      await _clearLocalSession();
+      return const Success(null);
+    }
+    return FailureResult(failure);
   }
 
   Future<void> _clearLocalSession() async {

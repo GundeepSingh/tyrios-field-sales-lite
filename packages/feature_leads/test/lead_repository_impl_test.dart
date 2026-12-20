@@ -95,6 +95,14 @@ void main() {
     expect((await repository.getById('lead-1'))?.status, LeadStatus.won);
   });
 
+  test('lets a signed-in user write after the access token expires', () async {
+    tokenStore.accessToken = encodeJwt(userId: 'user-1', role: 'rep', exp: 1);
+
+    await repository.saveLocal(lead(name: 'Ada L'));
+
+    expect((await repository.getById('lead-1'))?.name, 'Ada L');
+  });
+
   test('lets a rep edit a lead that is already Won', () async {
     signIn(role: 'manager');
     await repository.saveLocal(lead(status: LeadStatus.won));

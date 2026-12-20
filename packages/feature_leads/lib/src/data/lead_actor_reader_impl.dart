@@ -4,6 +4,10 @@ import '../domain/lead_actor.dart';
 import '../domain/lead_actor_reader.dart';
 
 /// Resolves role from the stored access token, not from UI state.
+///
+/// Access-token expiry is not treated as signed out. Local writes stay
+/// available while a session exists; Dio refreshes the token on the next
+/// protected request.
 class TokenLeadActorReader implements LeadActorReader {
   const TokenLeadActorReader(this._tokenStore);
 
@@ -18,7 +22,7 @@ class TokenLeadActorReader implements LeadActorReader {
 
     final payload = JwtPayload.parse(accessToken);
     final userId = payload.subject;
-    if (userId == null || payload.isExpired()) {
+    if (userId == null) {
       return null;
     }
 

@@ -21,4 +21,16 @@ void main() {
 
     expect(await reader.currentActor(), isNull);
   });
+
+  test('reads role from an expired access token', () async {
+    final store = MemoryTokenStore(
+      accessToken: encodeJwt(userId: 'rep-1', role: 'rep', exp: 1),
+    );
+    final reader = TokenLeadActorReader(store);
+
+    final actor = await reader.currentActor();
+
+    expect(actor?.userId, 'rep-1');
+    expect(actor?.isManager, isFalse);
+  });
 }
